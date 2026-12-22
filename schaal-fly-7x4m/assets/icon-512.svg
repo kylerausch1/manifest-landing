@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Schaal 2027 Workout Cockpit Icon">
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b111e"/>
+      <stop offset="100%" stop-color="#111c33"/>
+    </linearGradient>
+    <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="wave-grad" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Navy Badge Background (maskable-safe full bleed) -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg-grad)"/>
+  <rect x="18" y="18" width="476" height="476" rx="98" fill="none" stroke="#1e293b" stroke-width="4"/>
+
+  <!-- Stopwatch Top Crown & Side Pusher -->
+  <rect x="234" y="54" width="44" height="24" rx="7" fill="#f8fafc"/>
+  <rect x="246" y="76" width="20" height="20" fill="#94a3b8"/>
+  <g transform="translate(360 112) rotate(38)">
+    <rect x="-12" y="-16" width="24" height="28" rx="6" fill="#38bdf8"/>
+  </g>
+
+  <!-- Stopwatch Outer Bezel & Dial -->
+  <circle cx="256" cy="272" r="168" fill="#0f172a" stroke="url(#ring-grad)" stroke-width="14"/>
+  <circle cx="256" cy="272" r="142" fill="none" stroke="#1e293b" stroke-width="3"/>
+
+  <!-- High-Contrast Dial Tick Marks -->
+  <g stroke="#e2e8f0" stroke-linecap="round">
+    <line x1="256" y1="126" x2="256" y2="148" stroke-width="8"/>
+    <line x1="256" y1="396" x2="256" y2="418" stroke-width="8"/>
+    <line x1="110" y1="272" x2="132" y2="272" stroke-width="8"/>
+    <line x1="380" y1="272" x2="402" y2="272" stroke-width="8"/>
+  </g>
+  <g stroke="#64748b" stroke-width="4" stroke-linecap="round">
+    <line x1="183" y1="145" x2="191" y2="159"/>
+    <line x1="329" y1="145" x2="321" y2="159"/>
+    <line x1="129" y1="199" x2="143" y2="207"/>
+    <line x1="383" y1="199" x2="369" y2="207"/>
+    <line x1="129" y1="345" x2="143" y2="337"/>
+    <line x1="383" y1="345" x2="369" y2="337"/>
+  </g>
+
+  <!-- Stopwatch Sweep Hand -->
+  <line x1="256" y1="272" x2="334" y2="188" stroke="#f8fafc" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="256" cy="272" r="14" fill="#22c55e" stroke="#f8fafc" stroke-width="4"/>
+
+  <!-- Butterfly Stroke Dual-Wing & Wave Crest -->
+  <path d="M138 286 C166 226 218 228 256 266 C294 228 346 226 374 286 C352 272 326 270 302 288 C282 302 268 302 256 290 C244 302 230 302 210 288 C186 270 160 272 138 286 Z" fill="#f8fafc" opacity="0.96"/>
+
+  <!-- Primary & Secondary Swimmer Wave Arcs -->
+  <path d="M126 324 Q169 294 212 324 T298 324 T386 324" fill="none" stroke="url(#wave-grad)" stroke-width="14" stroke-linecap="round"/>
+  <path d="M150 356 Q185 334 220 356 T292 356 T362 356" fill="none" stroke="#38bdf8" stroke-width="9" stroke-linecap="round" opacity="0.88"/>
+</svg>

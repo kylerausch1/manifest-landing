@@ -1,0 +1,26 @@
+{
+  "name": "Schaal 2027 Workout Cockpit",
+  "short_name": "Schaal 2027",
+  "description": "Offline-first calendrical workout cockpit, smart set/stepper logger, and FORM swim goggle exporter.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b111e",
+  "theme_color": "#0b111e",
+  "categories": ["fitness", "sports", "health"],
+  "icons": [
+    {
+      "src": "./assets/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

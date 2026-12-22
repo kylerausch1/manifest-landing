@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Schaal 2027">
+  <meta name="theme-color" content="#0b111e">
+  <title>Schaal 2027 Workout Cockpit</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon-512.svg">
+  <link rel="apple-touch-icon" href="./assets/icon-512.svg">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body class="app-shell">
+  <div id="app-root" class="app-root">
+    <!-- Week Calendar Header -->
+    <header id="week-header" class="week-header" role="banner">
+      <div class="week-header-top">
+        <div class="brand-group">
+          <svg class="brand-icon" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+            <rect x="2" y="2" width="28" height="28" rx="8" fill="#0b111e" stroke="#38bdf8" stroke-width="2"></rect>
+            <path d="M7 18 Q11.5 11 16 18 T25 18" fill="none" stroke="#22c55e" stroke-width="2.4" stroke-linecap="round"></path>
+            <circle cx="16" cy="11" r="2.2" fill="#38bdf8"></circle>
+          </svg>
+          <div>
+            <h1 id="app-title" class="app-title">Schaal 2027</h1>
+            <p id="week-range-label" class="week-range-label">Current Week</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span id="sync-status-pill" class="status-pill status-upcoming" role="status" aria-live="polite">Offline Ready</span>
+          <span id="outbox-badge" class="outbox-badge hidden" aria-live="polite">0 Queued</span>
+          <button id="btn-sync-now" class="btn btn-icon" type="button" aria-label="Sync workouts now" title="Sync now">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 12a8 8 0 0 1 13.66-5.66L20 8.67M20 4v4.67h-4.67" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              <path d="M20 12a8 8 0 0 1-13.66 5.66L4 15.33M4 20v-4.67h4.67" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+          <button id="btn-open-pairing" class="btn btn-icon" type="button" aria-label="Open API Pairing settings" title="API Pairing">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <nav class="week-nav" aria-label="Week Navigation">
+        <button id="btn-prev-week" class="btn btn-nav" type="button" aria-label="Previous Week">&larr; Prev Week</button>
+        <button id="btn-today-week" class="btn btn-nav btn-today" type="button" aria-label="Jump to Today">Today</button>
+        <button id="btn-next-week" class="btn btn-nav" type="button" aria-label="Next Week">Next Week &rarr;</button>
+      </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main id="main-content" class="main-content" role="main">
+      <!-- 7-Day Monday-Sunday 1-Week Block View -->
+      <section id="week-view" class="week-view" aria-label="Weekly Workout Calendar">
+        <div id="week-legend" class="week-legend" aria-label="Status Legend">
+          <span class="legend-item legend-complete">Complete</span>
+          <span class="legend-item legend-upcoming">Upcoming</span>
+          <span class="legend-item legend-skipped">Skipped</span>
+        </div>
+        <div id="calendarView" class="calendar-mount"></div>
+        <div id="calendarContainer" class="calendar-container hidden"></div>
+        <div id="week-grid" class="week-grid" role="list" aria-label="Monday through Sunday Sessions"></div>
+        <div id="week-empty-state" class="empty-state hidden">
+          <p>No sessions loaded for this week. Pair your Google Sheets backend or sync to pull your schedule.</p>
+          <button id="btn-empty-pair" class="btn btn-primary" type="button">Pair Backend</button>
+        </div>
+      </section>
+
+      <!-- Non-Linear Session Detail View -->
+      <section id="session-detail-view" class="session-detail-view hidden" aria-label="Session Detail Navigator">
+        <div class="detail-topbar">
+          <button id="btn-detail-back" class="btn btn-nav" type="button" aria-label="Return to Week Plan">&larr; Week Plan</button>
+          <span id="detail-status-badge" class="status-pill status-upcoming">Upcoming</span>
+          <button id="btn-detail-close" class="btn btn-nav" type="button" aria-label="Close Session Detail">&times; Close</button>
+        </div>
+
+        <div id="detail-summary-card" class="detail-summary-card">
+          <div class="detail-meta-row">
+            <span id="detail-date-label" class="detail-date-label">----</span>
+            <span id="detail-modality-tag" class="modality-tag">Workout</span>
+          </div>
+          <h2 id="detail-session-title" class="detail-session-title">Session</h2>
+          <p id="detail-session-subtitle" class="detail-session-subtitle"></p>
+
+          <div class="detail-actions-row">
+            <button id="btn-generate-form" class="btn btn-swim hidden" type="button">Generate FORM Goggle Text</button>
+            <button id="btn-session-complete" class="btn btn-complete" type="button">Mark Complete</button>
+            <button id="btn-session-skip" class="btn btn-skip" type="button">Skip Session</button>
+          </div>
+        </div>
+
+        <div id="detail-exercises-list" class="detail-exercises-list" role="list" aria-label="Session Exercises"></div>
+      </section>
+      <section id="sessionDetailView" class="session-detail-mount" aria-label="Session Detail Container"></section>
+      <div id="sessionDetailContainer" class="session-detail-container hidden"></div>
+    </main>
+  </div>
+
+  <!-- Set Logger Drawer -->
+  <div id="set-logger-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+  <section id="set-logger-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-exercise-title">
+    <div class="drawer-header">
+      <div>
+        <span id="drawer-block-label" class="drawer-kicker">Set Logger</span>
+        <h3 id="drawer-exercise-title" class="drawer-title">Exercise</h3>
+      </div>
+      <button id="btn-drawer-close" class="btn btn-icon" type="button" aria-label="Close Set Logger">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <p id="drawer-target-summary" class="drawer-target-summary"></p>
+
+      <div class="stepper-grid">
+        <div class="stepper-card">
+          <span class="stepper-label">Completed Sets</span>
+          <div class="stepper-controls">
+            <button id="btn-sets-minus" class="btn btn-stepper" type="button" aria-label="Decrease sets">&minus;</button>
+            <output id="val-sets-count" class="stepper-value">0</output>
+            <button id="btn-sets-plus" class="btn btn-stepper" type="button" aria-label="Increase sets">+</button>
+          </div>
+        </div>
+
+        <div class="stepper-card">
+          <span class="stepper-label">Reps / Distance</span>
+          <div class="stepper-controls">
+            <button id="btn-reps-minus" class="btn btn-stepper" type="button" aria-label="Decrease reps or distance">&minus;</button>
+            <output id="val-reps-count" class="stepper-value">0</output>
+            <button id="btn-reps-plus" class="btn btn-stepper" type="button" aria-label="Increase reps or distance">+</button>
+          </div>
+        </div>
+
+        <div class="stepper-card">
+          <span class="stepper-label">Load / Pace</span>
+          <div class="stepper-controls">
+            <button id="btn-load-minus" class="btn btn-stepper" type="button" aria-label="Decrease load or pace">&minus;</button>
+            <output id="val-load-value" class="stepper-value">0</output>
+            <button id="btn-load-plus" class="btn btn-stepper" type="button" aria-label="Increase load or pace">+</button>
+          </div>
+        </div>
+
+        <div class="stepper-card">
+          <span class="stepper-label">RPE (1-10)</span>
+          <div class="stepper-controls">
+            <button id="btn-rpe-minus" class="btn btn-stepper" type="button" aria-label="Decrease RPE">&minus;</button>
+            <output id="val-rpe-value" class="stepper-value">7</output>
+            <button id="btn-rpe-plus" class="btn btn-stepper" type="button" aria-label="Increase RPE">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="input-logger-notes">Session Notes (Safe for Sheets Col J)</label>
+        <textarea id="input-logger-notes" class="field-textarea" rows="3" placeholder="Feel, split times, stroke cues, or adjustments..."></textarea>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button id="btn-logger-skip" class="btn btn-skip" type="button">Mark Skipped</button>
+      <button id="btn-logger-save" class="btn btn-complete" type="button">Save &amp; Complete</button>
+    </div>
+  </section>
+
+  <!-- Scrollable Exercise Clarify Modal -->
+  <div id="clarify-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+  <section id="clarify-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="clarify-modal-title">
+    <div class="modal-header">
+      <div>
+        <span class="modal-kicker">Exercise Clarify</span>
+        <h3 id="clarify-modal-title" class="modal-title">Exercise Details</h3>
+      </div>
+      <button id="btn-clarify-close-top" class="btn btn-nav" type="button" aria-label="Close Clarify dialog">&times; Close</button>
+    </div>
+    <div id="clarify-modal-body" class="modal-body modal-scroll">
+      <div class="clarify-section">
+        <h4>Performance Cues &amp; Tempo (Col F)</h4>
+        <p id="clarify-cues-text" class="clarify-text"></p>
+      </div>
+      <div class="clarify-section">
+        <h4>Calibrated Target &amp; Gates (Col G)</h4>
+        <p id="clarify-target-text" class="clarify-text"></p>
+      </div>
+      <div class="clarify-section">
+        <h4>Matched 00_Calibration_&amp;_Zones</h4>
+        <div id="clarify-zones-list" class="clarify-text"></div>
+      </div>
+      <div class="clarify-section">
+        <h4>Purpose &amp; Phase Rationale (Col H)</h4>
+        <p id="clarify-rationale-text" class="clarify-text"></p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-clarify-close-bottom" class="btn btn-primary" type="button">Close</button>
+    </div>
+  </section>
+
+  <!-- Swim FORM Goggle Text Modal -->
+  <div id="form-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+  <section id="form-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="form-modal-title">
+    <div class="modal-header">
+      <div>
+        <span class="modal-kicker">FORM Smart Swim Goggles</span>
+        <h3 id="form-modal-title" class="modal-title">FORM Import Text</h3>
+      </div>
+      <button id="btn-form-close-top" class="btn btn-nav" type="button" aria-label="Close FORM modal">&times; Close</button>
+    </div>
+    <div class="modal-body modal-scroll">
+      <p class="modal-hint">Paste directly into the FORM Swim App custom workout importer.</p>
+      <pre id="form-output-preview" class="form-preview"></pre>
+      <p id="form-copy-feedback" class="copy-feedback hidden" role="status" aria-live="polite">Copied to clipboard</p>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-form-copy" class="btn btn-primary" type="button">Copy Text</button>
+      <button id="btn-form-share" class="btn btn-swim" type="button">iOS Share</button>
+      <button id="btn-form-close-bottom" class="btn btn-nav" type="button">Close</button>
+    </div>
+  </section>
+
+  <!-- API Pairing Sheet -->
+  <div id="pairing-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+  <section id="pairing-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pairing-modal-title">
+    <div class="modal-header">
+      <div>
+        <span class="modal-kicker">On-Device Credentials</span>
+        <h3 id="pairing-modal-title" class="modal-title">Apps Script API Pairing</h3>
+      </div>
+      <button id="btn-pairing-close" class="btn btn-nav" type="button" aria-label="Close Pairing sheet">&times; Close</button>
+    </div>
+    <form id="pairing-form" class="modal-body">
+      <p class="modal-hint">Credentials stay strictly in your iPhone local storage and are never embedded in app files.</p>
+      <div class="field-group">
+        <label class="field-label" for="input-api-url">Apps Script Web App URL (SCHAAL_API_URL)</label>
+        <input id="input-api-url" class="field-input" type="url" autocomplete="off" placeholder="Paste deployed /exec endpoint">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="input-api-secret">API Passkey (SCHAAL_API_SECRET)</label>
+        <input id="input-api-secret" class="field-input" type="password" autocomplete="off" placeholder="Enter your API secret">
+      </div>
+      <p id="pairing-status-msg" class="pairing-status-msg" role="status" aria-live="polite"></p>
+      <div class="modal-footer">
+        <button id="btn-pairing-clear" class="btn btn-skip" type="button">Clear</button>
+        <button id="btn-pairing-save" class="btn btn-primary" type="submit">Save &amp; Sync</button>
+      </div>
+    </form>
+  </section>
+
+  <script src="./js/01_config_and_idb.js" defer></script>
+  <script src="./js/02_dosage_and_set_engine.js" defer></script>
+  <script src="./js/03_swim_and_form_exporter.js" defer></script>
+  <script src="./js/04_calendar_and_session_nav.js" defer></script>
+  <script src="./js/05_modals_and_sync_ui.js" defer></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>

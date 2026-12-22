@@ -60,20 +60,15 @@ function ensurePasskeyToggle() {
   var btn = document.createElement("button");
   btn.type = "button"; btn.id = "btn-toggle-secret"; btn.className = "swp-toggle-secret-btn"; btn.textContent = "Show";
   btn.addEventListener("click", function () {
-    var sh = secIn.type === "password";
-    secIn.type = sh ? "text" : "password";
-    btn.textContent = sh ? "Hide" : "Show";
+    var sh = secIn.type === "password"; secIn.type = sh ? "text" : "password"; btn.textContent = sh ? "Hide" : "Show";
   });
   wrap.appendChild(btn);
 }
 
 function openPairingSheet() {
   Core.closeAllOverlays(); ensurePasskeyToggle();
-  var c = Core.readCreds();
-  setVal("input-api-url", c.apiUrl); setVal("input-api-secret", c.apiSecret);
-  setTxt("pairing-status-msg", c.apiUrl
-    ? "Credentials loaded. Click Show to verify passkey, Save & Sync to connect, or x Close to browse sample workouts."
-    : "Paste your Apps Script /exec URL and API_SECRET passkey (or click x Close to view sample workouts).");
+  var c = Core.readCreds(); setVal("input-api-url", c.apiUrl); setVal("input-api-secret", c.apiSecret);
+  setTxt("pairing-status-msg", c.apiUrl ? "Paired on device. Tap Show to verify passkey, Save & Sync to refresh, or x Close." : "Paste your Apps Script /exec URL and API_SECRET passkey.");
   showPair("pairing-modal", "pairing-modal-backdrop");
 }
 function closePairingSheet() { hidePair("pairing-modal", "pairing-modal-backdrop"); }
@@ -81,11 +76,9 @@ Core.openPairingSheet = openPairingSheet;
 
 function checkExecUrl(u) {
   if (!u) return "Paste your deployed Google Apps Script /exec Web App URL.";
-  if (/\/edit(?:\b|\?|#)/i.test(u)) return "That is the Apps Script editor (/edit) URL. Open Deploy -> Manage deployments to copy the /exec Web App URL.";
+  if (/\/edit(?:\b|\?|#)/i.test(u)) return "That is the Apps Script editor (/edit) URL. Open Deploy -> Manage deployments to copy the /exec URL.";
   if (/\/dev(?:\b|\?|#)/i.test(u)) return "Use the /exec production Web App URL rather than /dev.";
-  if (!/^https:\/\/script\.google(?:usercontent)?\.com\/(?:a\/[^/]+\/)?macros\/(?:u\/\d+\/)?s\/[A-Za-z0-9_-]+\/exec(?:\?.*)?$/i.test(u)) {
-    return "URL must start with https://script.google.com/macros/s/... and end with /exec";
-  }
+  if (!/^https:\/\/script\.google(?:usercontent)?\.com\/(?:a\/[^/]+\/)?macros\/(?:u\/\d+\/)?s\/[A-Za-z0-9_-]+\/exec(?:\?.*)?$/i.test(u)) return "URL must start with https://script.google.com/macros/s/... and end with /exec";
   return "";
 }
 
@@ -102,13 +95,11 @@ function bindEvents() {
   });
   on("pairing-form", "submit", function (ev) {
     ev.preventDefault();
-    var u = cleanVal(byId("input-api-url") && byId("input-api-url").value);
-    var s = cleanVal(byId("input-api-secret") && byId("input-api-secret").value);
+    var u = cleanVal(byId("input-api-url") && byId("input-api-url").value), s = cleanVal(byId("input-api-secret") && byId("input-api-secret").value);
     setVal("input-api-url", u); setVal("input-api-secret", s);
     var err = checkExecUrl(u); if (err) { setTxt("pairing-status-msg", err); return; }
     if (!s) { setTxt("pairing-status-msg", "Enter your API_SECRET passkey."); return; }
-    Core.writeCreds(u, s);
-    Core.syncFromBackend(true).then(function (ok) { if (ok) setTimeout(closePairingSheet, 450); });
+    Core.writeCreds(u, s); Core.syncFromBackend(true).then(function (ok) { if (ok) setTimeout(closePairingSheet, 450); });
   });
   on("btn-sync-now", "click", function () { if (!Core.isPaired()) openPairingSheet(); else Core.syncFromBackend(false); });
   on("btn-prev-week", "click", function () { STATE.weekMondayIso = Core.addDays(STATE.weekMondayIso, -7); if (STATE.activeSessionKey) Core.closeSessionDetail(); else Core.renderWeekCalendar(); });
@@ -137,22 +128,12 @@ function bindEvents() {
   on("btn-drawer-close", "click", Core.closeLogger);
   on("set-logger-backdrop", "click", Core.closeLogger);
   on("btn-sets-plus", "click", Core.cloneNextSet);
-  on("btn-sets-minus", "click", function () { var lg = STATE.activeLogger; if (!lg || lg.sets.length <= 1) return; lg.sets.pop(); lg.activeIdx = Math.min(lg.activeIdx, lg.sets.length - 1); Core.saveDraft(); Core.syncLoggerDom(); });
-  on("btn-reps-plus", "click", function () { var lg = STATE.activeLogger; if (!lg) return; lg.sets[lg.activeIdx].reps = Math.max(1, lg.sets[lg.activeIdx].reps + lg.repStep); Core.saveDraft(); Core.syncLoggerDom(); });
-  on("btn-reps-minus", "click", function () { var lg = STATE.activeLogger; if (!lg) return; lg.sets[lg.activeIdx].reps = Math.max(1, lg.sets[lg.activeIdx].reps - lg.repStep); Core.saveDraft(); Core.syncLoggerDom(); });
-  on("btn-load-plus", "click", function () { var lg = STATE.activeLogger; if (!lg) return; lg.sets[lg.activeIdx].weightLb = Math.round((lg.sets[lg.activeIdx].weightLb + lg.weightStepLb) * 100) / 100; Core.saveDraft(); Core.syncLoggerDom(); });
-  on("btn-load-minus", "click", function () { var lg = STATE.activeLogger; if (!lg) return; lg.sets[lg.activeIdx].weightLb = Math.max(0, Math.round((lg.sets[lg.activeIdx].weightLb - lg.weightStepLb) * 100) / 100); Core.saveDraft(); Core.syncLoggerDom(); });
-  on("btn-rpe-plus", "click", function () { var lg = STATE.activeLogger; if (!lg) return; lg.rpe = Math.min(10, Math.round((lg.rpe + 0.5) * 10) / 10); Core.saveDraft(); Core.syncLoggerDom(); });
-  on("btn-rpe-minus", "click", function () { var lg = STATE.activeLogger; if (!lg) return; lg.rpe = Math.max(1, Math.round((lg.rpe - 0.5) * 10) / 10); Core.saveDraft(); Core.syncLoggerDom(); });
   on("input-logger-notes", "input", Core.saveDraft);
   on("btn-logger-save", "click", function () {
     var lg = STATE.activeLogger; if (!lg) return;
-    var ni = byId("input-logger-notes"); if (ni) lg.notes = ni.value.trim();
-    var hm = lg.sets.map(function (s, i) { return "Set " + (i+1) + ": " + s.reps + " reps" + (s.weightLb > 0 ? " @ " + s.weightLb + " lb" : ""); }).join("; ");
-    var sm = hm + (lg.rpe ? " (RPE " + lg.rpe + ")" : "") + (lg.notes ? " | " + lg.notes : "");
-    var tg = JSON.stringify({ v: 1, sets: lg.sets, rpe: lg.rpe, userNote: lg.notes || "" }), sid = lg.sessionId;
+    var noteStr = Core.serializeLoggerNotes(lg), sid = lg.sessionId;
     STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop");
-    Core.applyStatus(sid, "complete", Core.sanitizeNote(sm + " [pwa:" + tg + "]"), true);
+    Core.applyStatus(sid, "complete", noteStr, true);
   });
   on("btn-logger-skip", "click", function () {
     var lg = STATE.activeLogger; if (!lg) return;
@@ -160,19 +141,17 @@ function bindEvents() {
     STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop");
     Core.applyStatus(sid, "skipped", nv ? "Skipped: " + nv : "Skipped", true);
   });
-  document.addEventListener("keydown", function (ev) { if (ev && ev.key === "Escape") { if (STATE.activeLogger) Core.closeLogger(); else Core.closeAllOverlays(); } });
+  document.addEventListener("change", function (ev) { if (ev && ev.target) Core.handleLoggerInputChange(ev.target); });
+  document.addEventListener("keydown", function (ev) {
+    if (!ev) return;
+    if (ev.key === "Escape") { if (STATE.activeLogger) Core.closeLogger(); else Core.closeAllOverlays(); }
+    if (ev.key === "Enter" && ev.target && /^swp-direct-/.test(ev.target.id || "")) { ev.preventDefault(); Core.handleLoggerInputChange(ev.target); }
+  });
   document.addEventListener("click", function (ev) {
     var t = ev.target; if (t && t.nodeType !== 1 && t.parentElement) t = t.parentElement;
     if (!t || typeof t.closest !== "function") return;
     var lb = t.closest("[data-logger-action]");
-    if (lb && STATE.activeLogger) {
-      var la = lb.getAttribute("data-logger-action");
-      if (la === "same-next-set") Core.cloneNextSet();
-      else if (la === "set-wt-step") { STATE.activeLogger.weightStepLb = Number(lb.getAttribute("data-step")) || 0.5; Core.saveDraft(); Core.syncLoggerDom(); }
-      else if (la === "remove-set") { ev.stopPropagation(); if (STATE.activeLogger.sets.length > 1) { STATE.activeLogger.sets.splice(Number(lb.getAttribute("data-idx")), 1); STATE.activeLogger.activeIdx = Math.min(STATE.activeLogger.activeIdx, STATE.activeLogger.sets.length - 1); Core.saveDraft(); Core.syncLoggerDom(); } }
-      else if (la === "select-set") { STATE.activeLogger.activeIdx = Number(lb.getAttribute("data-idx")) || 0; Core.syncLoggerDom(); }
-      return;
-    }
+    if (lb && STATE.activeLogger) { Core.handleLoggerAction(lb.getAttribute("data-logger-action"), lb, ev); return; }
     var ae = t.closest("[data-action]"); if (!ae) return;
     var act = ae.getAttribute("data-action");
     if (act === "open-pairing") openPairingSheet();

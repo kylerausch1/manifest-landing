@@ -1,4 +1,4 @@
-/* Schaal 2027 Workout Cockpit PWA - Credentials, GAS Sync & Smart Multi-Set Logger */
+/* Schaal 2027 Workout Cockpit PWA - Credentials, GAS Sync & Modality Prescription Parsers */
 (function (root) {
 "use strict";
 var Core = root.SchaalAppCore;
@@ -73,9 +73,7 @@ function gasPost(u, s, act, extra) {
       var j = null; try { j = JSON.parse(t); } catch (_e) { throw new Error("Non-JSON reply from Apps Script (confirm Web App 'Who has access' is set to 'Anyone')."); }
       if (!r.ok || (j && j.ok === false)) {
         var code = String((j && (j.error || j.code || j.message)) || ("HTTP " + r.status));
-        if (/unauth/i.test(code)) {
-          throw new Error("UNAUTHORIZED from Google Apps Script: your URL works, but API_SECRET did not match. In Apps Script -> Project Settings (gear) -> Script Properties, confirm Property name is API_SECRET and its Value matches the passkey above (click Show to check).");
-        }
+        if (/unauth/i.test(code)) throw new Error("UNAUTHORIZED from Google Apps Script: confirm Script Property API_SECRET matches your passkey.");
         throw new Error(code);
       }
       return j;
@@ -160,76 +158,140 @@ function syncFromBackend(showModal) {
     });
 }
 
-function parseDosage(el) {
+/* === Modality Detection & Prescription Parsers === */
+function parseTimeTenths(str) {
+  var s = String(str || "").trim().replace(/s(?:ec)?$/i, "");
+  var m = s.match(/^(\d+):(\d{1,2}(?:\.\d+)?)$/);
+  if (m) return Math.round((Number(m[1]) * 60 + Number(m[2])) * 10);
+  var n = Number(s);
+  return (!isNaN(n) && n > 0) ? Math.round(n * 10) : 0;
+}
+function fmtTenths(t) {
+  t = Math.max(0, Math.round(Number(t) || 0));
+  var mins = Math.floor(t / 600), rem = t - mins * 600;
+  var secs = Math.floor(rem / 10), d = rem % 10;
+  return mins > 0 ? (mins + ":" + (secs < 10 ? "0" : "") + secs + "." + d) : (secs + "." + d + "s");
+}
+function extractRpeAndHr(txt, defRpe) {
+  var mr = txt.match(/\bRPE\s*[:=~]?\s*(\d+(?:\.\d+)?)(?:\s*(?:-|\u2013|to)\s*(\d+(?:\.\d+)?))?/i);
+  var rpe = defRpe;
+  if (mr) {
+    var r1 = Number(mr[1]), r2 = mr[2] ? Number(mr[2]) : r1;
+    rpe = Math.round(((r1 + r2) / 2) * 2) / 2;
+  }
+  var mhr = txt.match(/\b(\d{2,3})\s*(?:-|\u2013|to)\s*(\d{2,3})\s*bpm\b/i) || txt.match(/(?:<=|<|cap\s*<=?|@)\s*(\d{2,3})\s*bpm\b/i);
+  var hr = mhr ? (mhr[2] ? Math.round((Number(mhr[1]) + Number(mhr[2])) / 2) : Number(mhr[1])) : 0;
+  return { rpe: Math.min(10, Math.max(1, rpe)), hr: hr };
+}
+function detectLoggerMode(session, el) {
+  var txt = [el.blockName, el.prescription, el.calibratedTarget, el.modalityFocus].join(" ");
+  var sk = (session && session.modalityKey) || "";
+  if (/\b\d+(?:\.\d+)?\s*(?:lbs?|#)\b/i.test(txt) && !/\bstr\/25|per\s+\d+\s*[ym]\b/i.test(txt)) return "strength";
+  if (sk === "swim" || /\b(?:\d+\s*[x\u00d7]\s*\d+\s*(?:y|yd|yds|m)\b|per\s+\d+\s*(?:y|m)\b|str\/25|udk\b|aquatic|swim-?down|broken-?\d+\s*fly)\b/i.test(txt)) return "swim";
+  if (sk === "aerobic" || /\b(?:peloton|watt|cadence|zone\s*2|z2\b|erg\b)\b/i.test(txt)) return "aerobic";
+  if (sk === "mobility" || /\b(?:pancake|stretch|mobility|hold\b|per\s+side)\b/i.test(txt)) return "mobility";
+  return "strength";
+}
+function parseSwimSpec(el) {
+  var bName = el.blockName || "", head = [bName, el.prescription || ""].join(" ");
+  var full = [bName, el.prescription || "", el.calibratedTarget || ""].join(" ");
+  var clean = full.replace(/\b\d{1,2}:\d{2}\s*(?:AM|PM)\b/gi, " ");
+  var rxRe = /(\d+)\s*[x\u00d7]\s*(\d+(?:\.\d+)?)\s*(y|yd|yds|m)\b/i;
+  var mx = bName.match(rxRe) || head.match(rxRe) || full.match(rxRe);
+  var plannedReps = 1, distNum = 100, distUnit = "y";
+  if (mx) {
+    plannedReps = Math.max(1, Number(mx[1]) || 1);
+    distNum = Number(mx[2]) || 100;
+    distUnit = /^m/i.test(mx[3]) ? "m" : "y";
+  } else {
+    var mReps = clean.match(/(?:all\s+)?(\d+)\s*reps?\b/i);
+    if (mReps) plannedReps = Math.max(1, Number(mReps[1]) || 1);
+    var mPer = clean.match(/\bper\s+(\d+)\s*(y|yd|yds|m)\b/i);
+    var mTot = clean.match(/=\s*(\d+)\s*(y|yd|yds|m)\b/i) || head.match(/\b(\d{2,4})\s*(y|yd|yds|m)\b/i);
+    if (mPer) { distNum = Number(mPer[1]) || 100; distUnit = /^m/i.test(mPer[2]) ? "m" : "y"; }
+    else if (mTot) {
+      var tot = Number(mTot[1]) || 100;
+      distUnit = /^m/i.test(mTot[2]) ? "m" : "y";
+      distNum = (plannedReps > 1 && tot > 25 && tot % plannedReps === 0) ? (tot / plannedReps) : tot;
+    }
+  }
+  var distLabel = distNum + distUnit;
+  var mCyc = clean.match(/~?\s*(\d+:\d{2})\s*(?:cycle|send[- ]?off|base|int(?:erval)?)/i) || clean.match(/@\s*(\d+:\d{2})\b/);
+  var cycleBadge = mCyc ? (mCyc[1] + " cycle") : "";
+
+  var paceTxt = clean
+    .replace(/~?\s*\d+:\d{2}\s*(?:cycle|send[- ]?off|base|rest|squeeze)/gi, " ")
+    .replace(/\b\d+:\d{2}\s*rest\b/gi, " ")
+    .replace(/\bRPE\s*[:=~]?\s*\d+(?:\.\d+)?(?:\s*(?:-|\u2013|to)\s*\d+(?:\.\d+)?)?/gi, " ");
+
+  var splitTenths = 0, splitBadge = "", stepTenths = 5;
+  var mColonRng = paceTxt.match(/(\d+:\d{2}\.\d)\s*(?:-|\u2013|to)\s*(\d+:\d{2}\.\d)/);
+  var mSecRng = paceTxt.match(/\b(\d{2}\.\d)\s*s?\s*(?:-|\u2013|to)\s*(\d{2}\.\d)\s*(?:s(?:ec)?\b|\s*per\b|\s*\/)/i);
+  var mColonOne = paceTxt.match(/(\d+:\d{2}\.\d)\b/);
+  var mSecOne = paceTxt.match(/\b(\d{2}\.\d)\s*s(?:ec)?\b/i);
+  var mMinRng = paceTxt.match(/(\d+:\d{2})\s*(?:-|\u2013|to)\s*(\d+:\d{2})\s*(?:per\b|\/|\bpace|\bsplit)/i);
+
+  if (mColonRng) {
+    splitTenths = Math.round((parseTimeTenths(mColonRng[1]) + parseTimeTenths(mColonRng[2])) / 2);
+    splitBadge = mColonRng[1] + "\u2013" + mColonRng[2] + "/" + distLabel;
+    stepTenths = 1;
+  } else if (mSecRng) {
+    splitTenths = Math.round((parseTimeTenths(mSecRng[1]) + parseTimeTenths(mSecRng[2])) / 2);
+    splitBadge = mSecRng[1] + "\u2013" + mSecRng[2] + "s/" + distLabel;
+    stepTenths = 1;
+  } else if (mColonOne) {
+    splitTenths = parseTimeTenths(mColonOne[1]); splitBadge = fmtTenths(splitTenths); stepTenths = 1;
+  } else if (mSecOne) {
+    splitTenths = parseTimeTenths(mSecOne[1]); splitBadge = fmtTenths(splitTenths); stepTenths = 1;
+  } else if (mMinRng) {
+    splitTenths = Math.round((parseTimeTenths(mMinRng[1]) + parseTimeTenths(mMinRng[2])) / 2);
+    splitBadge = mMinRng[1] + "\u2013" + mMinRng[2]; stepTenths = 5;
+  }
+  if (!splitTenths) splitTenths = distNum <= 25 ? 150 : (distNum <= 50 ? 330 : (distNum <= 75 ? 510 : (distNum <= 100 ? 700 : Math.round(distNum * 7.5))));
+
+  var countVal = 0, countUnit = "str/25" + distUnit, countTitle = "STROKES (str/25" + distUnit + ")";
+  var mStr = clean.match(/(\d+)(?:\s*(?:-|\u2013|to)\s*(\d+))?\s*(?:str(?:okes?)?\s*\/\s*25[ym]?|spl\b)/i);
+  var mUdk = clean.match(/(\d+)(?:\s*(?:-|\u2013|to)\s*(\d+))?\s*(?:udk\b|dolphin\s*kicks?)/i);
+  if (mStr) {
+    countVal = mStr[2] ? Math.round((Number(mStr[1]) + Number(mStr[2])) / 2) : Number(mStr[1]);
+  } else if (mUdk || /\budk\b|dolphin\s*kick/i.test(clean)) {
+    countUnit = "UDK"; countTitle = "UDK KICKS";
+    if (mUdk) countVal = mUdk[2] ? Math.round((Number(mUdk[1]) + Number(mUdk[2])) / 2) : Number(mUdk[1]);
+  }
+  var rh = extractRpeAndHr(clean, 7.5);
+  return {
+    plannedReps: Math.min(40, plannedReps), distLabel: distLabel, cycleBadge: cycleBadge, splitBadge: splitBadge,
+    splitTenths: splitTenths, stepTenths: stepTenths, countVal: countVal, countUnit: countUnit, countTitle: countTitle,
+    hr: rh.hr, rpe: rh.rpe
+  };
+}
+function parseStrengthSpec(el) {
   var txt = [el.prescription || "", el.calibratedTarget || ""].join(" "), de = root.SchaalDosageEngine, p = null;
   if (de && typeof de.parseExerciseDosage === "function") { try { p = de.parseExerciseDosage(el.prescription || "", el.calibratedTarget || ""); } catch (_e) {} }
   var sMax = (p && (p.setsMax || p.targetSets || p.setsDefault || p.sets)) || 0, rDef = (p && (p.repsDefault || p.repsMax || p.reps)) || 0, rSt = (p && (p.repStep || p.repsStep)) || 1;
   var wDef = p && (p.weightDefaultLb != null ? p.weightDefaultLb : (p.weightMaxLb != null ? p.weightMaxLb : p.weightLb)), wSt = (p && (p.weightStepLb || p.weightStep)) || 0;
   if (!sMax) { var ms = txt.match(/(\d+)\s*(?:-|\u2013|to)\s*(\d+)\s*sets?/i) || txt.match(/(\d+)\s*sets?/i); sMax = ms ? Number(ms[2] || ms[1]) : 3; }
-  if (!rDef) { var mr = txt.match(/(\d+)\s*(?:-|\u2013|to)\s*(\d+)\s*(?:reps?|yds?|m\b)/i) || txt.match(/(\d+)\s*(?:reps?|yds?|m\b)/i); rDef = mr ? Number(mr[2] || mr[1]) : 8; }
+  if (!rDef) { var mr = txt.match(/(\d+)\s*(?:-|\u2013|to)\s*(\d+)\s*reps?/i) || txt.match(/(\d+)\s*reps?/i); rDef = mr ? Number(mr[2] || mr[1]) : 8; }
   if (wDef == null || isNaN(Number(wDef))) { var mw = txt.match(/(\d+(?:\.\d+)?)\s*(?:-|\u2013|to)\s*(\d+(?:\.\d+)?)\s*(?:lbs?|#)/i) || txt.match(/(\d+(?:\.\d+)?)\s*(?:lbs?|#)/i); wDef = mw ? Number(mw[2] || mw[1]) : 0; } else wDef = Number(wDef);
   if (!wSt) { var dc = Math.round((wDef % 1) * 100); wSt = (dc === 25 || dc === 75) ? 0.25 : ((dc === 50 || (wDef > 0 && wDef <= 25)) ? 0.5 : (wDef > 25 ? 2.5 : 1)); }
-  return { targetSets: Math.max(1, Number(sMax)||3), repsDefault: Math.max(1, Number(rDef)||8), repStep: Math.max(1, Number(rSt)||1), weightDefaultLb: Math.max(0, Number(wDef)||0), weightStepLb: Number(wSt)||0.5, rpeDefault: 7.5 };
+  var rh = extractRpeAndHr(txt, 7.5);
+  return { targetSets: Math.max(1, Number(sMax)||3), repsDefault: Math.max(1, Number(rDef)||8), repStep: Math.max(1, Number(rSt)||1), weightDefaultLb: Math.max(0, Number(wDef)||0), weightStepLb: Number(wSt)||0.5, rpe: rh.rpe };
 }
-function saveDraft() {
-  var lg = STATE.activeLogger; if (!lg) return;
-  var ni = byId("input-logger-notes"); if (ni) lg.notes = ni.value;
-  var hit = Core.findEl(lg.sessionId);
-  if (hit) hit.element.draftText = lg.sets.map(function (s, i) { return "S" + (i+1) + ":" + s.reps + (s.weightLb > 0 ? "@" + s.weightLb + "lb" : ""); }).join(", ");
-  var cfg = root.SchaalConfigAndIDB;
-  if (cfg && typeof cfg.saveExerciseDraft === "function") { try { cfg.saveExerciseDraft(lg.sessionId, Object.assign({}, lg)); } catch (_e) {} }
+function parseAerobicSpec(el) {
+  var txt = [el.blockName || "", el.prescription || "", el.calibratedTarget || ""].join(" ");
+  var md = txt.match(/(\d+)\s*(?:-|\u2013|to)\s*(\d+)\s*min/i) || txt.match(/(\d+)\s*min/i);
+  var mw = txt.match(/(\d{2,3})\s*(?:-|\u2013|to)\s*(\d{2,3})\s*(?:W\b|watts?)/i) || txt.match(/(\d{2,3})\s*(?:W\b|watts?)/i);
+  var rh = extractRpeAndHr(txt, 6.0);
+  return { durationMin: md ? Number(md[2] || md[1]) : 45, watts: mw ? (mw[2] ? Math.round((Number(mw[1]) + Number(mw[2])) / 2) : Number(mw[1])) : 0, hr: rh.hr, rpe: rh.rpe };
 }
-function syncLoggerDom() {
-  var lg = STATE.activeLogger; if (!lg) return;
-  var dr = byId("set-logger-drawer");
-  if (dr && !byId("swp-multiset-panel")) {
-    var sum = byId("drawer-target-summary"), p0 = document.createElement("div");
-    p0.id = "swp-multiset-panel"; p0.className = "swp-multiset-panel";
-    if (sum && sum.parentNode) sum.parentNode.insertBefore(p0, sum.nextSibling); else dr.appendChild(p0);
-  }
-  var cur = lg.sets[lg.activeIdx] || lg.sets[0];
-  setTxt("val-sets-count", String(lg.sets.length)); setTxt("val-reps-count", String(cur.reps));
-  setTxt("val-load-value", cur.weightLb + " lb"); setTxt("val-rpe-value", String(lg.rpe));
-  var ni = byId("input-logger-notes"); if (ni && document.activeElement !== ni) ni.value = lg.notes || "";
-  var pnl = byId("swp-multiset-panel");
-  if (pnl) {
-    var chips = [0.5, 1, 2.5, 5].map(function (c) { return '<button type="button" class="swp-step-chip' + (lg.weightStepLb === c ? ' active' : '') + '" data-logger-action="set-wt-step" data-step="' + c + '">&plusmn;' + c + ' lb</button>'; }).join("");
-    var rows = lg.sets.map(function (s, idx) {
-      return '<div class="swp-set-row' + (idx === lg.activeIdx ? ' active' : '') + '" data-logger-action="select-set" data-idx="' + idx + '"><span class="swp-set-num">Set ' + (idx+1) + '</span><span class="swp-set-vals"><strong>' + s.reps + '</strong> reps &times; <strong>' + s.weightLb + '</strong> lb</span>' + (lg.sets.length > 1 ? '<button type="button" class="swp-set-del" data-logger-action="remove-set" data-idx="' + idx + '">&times;</button>' : '') + '</div>';
-    }).join("");
-    pnl.innerHTML = '<div class="swp-step-bar"><span class="swp-step-label">Step:</span>' + chips + '</div><div class="swp-set-list">' + rows + '</div><button type="button" id="swp-btn-same-next-set" class="btn btn-swim swp-same-next-btn" data-logger-action="same-next-set">+ Same next set (Clone Set ' + lg.sets.length + ')</button>';
-  }
-}
-function openLogger(sid) {
-  var hit = Core.findEl(sid); if (!hit) return;
-  closeAllOverlays();
-  var el = hit.element, d = parseDosage(el);
-  setTxt("drawer-block-label", el.sessionId + (el.timeWindow ? " \u2022 " + el.timeWindow : ""));
-  setTxt("drawer-exercise-title", el.blockName);
-  setTxt("drawer-target-summary", [el.prescription, el.calibratedTarget].filter(Boolean).join(" | "));
-  var st = { sessionId: el.sessionId, repStep: d.repStep, weightStepLb: d.weightStepLb, rpe: d.rpeDefault, activeIdx: 0, notes: "", sets: [{ reps: d.repsDefault, weightLb: d.weightDefaultLb }] };
-  var m = String(el.actualNotes || "").match(/\[pwa:(\{[\s\S]*\})\]\s*$/);
-  if (m) {
-    try { var emb = JSON.parse(m[1]); if (emb && Array.isArray(emb.sets) && emb.sets.length) { st.sets = emb.sets.map(function (s) { return { reps: Number(s.reps)||d.repsDefault, weightLb: Number(s.weightLb||0) }; }); st.activeIdx = st.sets.length - 1; st.notes = emb.userNote || ""; } } catch (_e) {}
-  } else if (el.actualNotes) st.notes = String(el.actualNotes).trim();
-  STATE.activeLogger = st; syncLoggerDom(); showPair("set-logger-drawer", "set-logger-backdrop");
-  var cfg = root.SchaalConfigAndIDB;
-  if (cfg && typeof cfg.getExerciseDraft === "function") {
-    Promise.resolve(cfg.getExerciseDraft(el.sessionId)).then(function (r) {
-      var dr = r && (r.draft || r);
-      if (dr && Array.isArray(dr.sets) && dr.sets.length && STATE.activeLogger && STATE.activeLogger.sessionId === el.sessionId) {
-        st.sets = dr.sets; st.activeIdx = Math.min(Number(dr.activeIdx)||0, dr.sets.length - 1);
-        st.weightStepLb = Number(dr.weightStepLb)||st.weightStepLb; st.rpe = Number(dr.rpe)||st.rpe;
-        st.notes = dr.notes != null ? dr.notes : st.notes; syncLoggerDom();
-      }
-    }).catch(function () {});
-  }
-}
-function closeLogger() { saveDraft(); STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop"); if (STATE.activeSessionKey) Core.renderSessionDetail(); }
-function cloneNextSet() {
-  var lg = STATE.activeLogger; if (!lg || !lg.sets.length) return;
-  var prev = lg.sets[lg.sets.length - 1]; lg.sets.push({ reps: prev.reps, weightLb: prev.weightLb });
-  lg.activeIdx = lg.sets.length - 1; saveDraft(); syncLoggerDom();
+function parseMobilitySpec(el) {
+  var txt = [el.blockName || "", el.prescription || "", el.calibratedTarget || ""].join(" ");
+  var ms = txt.match(/(\d+)\s*(?:-|\u2013|to)\s*(\d+)\s*(?:sets?|rounds?)/i) || txt.match(/(\d+)\s*(?:sets?|rounds?)/i);
+  var mh = txt.match(/(\d+)\s*(?:-|\u2013|to)\s*(\d+)\s*(?:s|sec|seconds?)\b/i) || txt.match(/(\d+)\s*(?:s|sec|seconds?)\s*hold/i);
+  var mr = txt.match(/(\d+)\s*(?:-|\u2013|to)\s*(\d+)\s*reps?/i) || txt.match(/(\d+)\s*reps?/i);
+  var isHold = Boolean(mh || /hold/i.test(txt));
+  var rh = extractRpeAndHr(txt, 6.0);
+  return { targetSets: ms ? Number(ms[2] || ms[1]) : 2, amount: mh ? Number(mh[2] || mh[1]) : (mr ? Number(mr[2] || mr[1]) : (isHold ? 45 : 10)), unit: isHold ? "sec hold" : "reps", step: isHold ? 5 : 1, rpe: rh.rpe };
 }
 
 Object.assign(Core, {
@@ -237,6 +299,7 @@ Object.assign(Core, {
   closeAllOverlays: closeAllOverlays, readCreds: readCreds, writeCreds: writeCreds, clearCreds: clearCreds,
   isPaired: isPaired, updateHeader: updateHeader, sanitizeNote: sanitizeNote, flushOutbox: flushOutbox,
   applyStatus: applyStatus, applyBatchStatus: applyBatchStatus, syncFromBackend: syncFromBackend,
-  saveDraft: saveDraft, syncLoggerDom: syncLoggerDom, openLogger: openLogger, closeLogger: closeLogger, cloneNextSet: cloneNextSet
+  parseTimeTenths: parseTimeTenths, fmtTenths: fmtTenths, detectLoggerMode: detectLoggerMode,
+  parseSwimSpec: parseSwimSpec, parseStrengthSpec: parseStrengthSpec, parseAerobicSpec: parseAerobicSpec, parseMobilitySpec: parseMobilitySpec
 });
 })(typeof window !== "undefined" ? window : globalThis);

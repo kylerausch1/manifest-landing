@@ -1,10 +1,37 @@
-/* Schaal 2027 Workout Cockpit PWA - GAS Sync, Modals, Smart Set Logger & Boot */
+/* Schaal 2027 Workout Cockpit PWA - Credentials, GAS Sync, Modals, Set Logger & Boot */
 (function (root) {
 "use strict";
 var Core = root.SchaalAppCore;
 if (!Core) return;
-var STATE = Core.STATE, byId = Core.byId, esc = Core.esc, setHidden = Core.setHidden, navG = root.navigator;
+var STATE = Core.STATE, byId = Core.byId, esc = Core.esc, setHidden = Core.setHidden, navG = root.navigator, ls = root.localStorage;
 function setTxt(id, v) { var e = byId(id); if (e) e.textContent = v; }
+function showPair(a, b) { setHidden(byId(b), false); setHidden(byId(a), false); }
+function hidePair(a, b) { setHidden(byId(a), true); setHidden(byId(b), true); }
+function readCreds() {
+var cfg = root.SchaalConfigAndIDB, raw = {};
+var uk = (cfg && cfg.STORAGE_KEY_API_URL) || "SCHAAL_API_URL", sk = (cfg && cfg.STORAGE_KEY_API_SECRET) || "SCHAAL_API_SECRET";
+if (cfg && typeof cfg.getCredentials === "function") { try { raw = cfg.getCredentials() || {}; } catch (_e) {} }
+var u = raw.apiUrl || raw.url || raw.api_url || "", s = raw.apiSecret || raw.secret || raw.api_secret || "";
+try { if (!u && ls) u = ls.getItem(uk) || ""; if (!s && ls) s = ls.getItem(sk) || ""; } catch (_e2) {}
+return { apiUrl: String(u || "").trim(), apiSecret: String(s || "").trim() };
+}
+function writeCreds(u, s) {
+var cfg = root.SchaalConfigAndIDB; u = String(u || "").trim(); s = String(s || "").trim();
+var uk = (cfg && cfg.STORAGE_KEY_API_URL) || "SCHAAL_API_URL", sk = (cfg && cfg.STORAGE_KEY_API_SECRET) || "SCHAAL_API_SECRET";
+if (cfg && typeof cfg.saveCredentials === "function") {
+try { if (cfg.saveCredentials.length >= 2) cfg.saveCredentials(u, s); else cfg.saveCredentials({ apiUrl: u, apiSecret: s, url: u, secret: s }); }
+catch (_e) { try { cfg.saveCredentials(u, s); } catch (_e2) {} }
+}
+try { if (ls) { ls.setItem(uk, u); ls.setItem(sk, s); } } catch (_e3) {}
+}
+function clearCreds() {
+var cfg = root.SchaalConfigAndIDB;
+var uk = (cfg && cfg.STORAGE_KEY_API_URL) || "SCHAAL_API_URL", sk = (cfg && cfg.STORAGE_KEY_API_SECRET) || "SCHAAL_API_SECRET";
+if (cfg && typeof cfg.clearCredentials === "function") { try { cfg.clearCredentials(); } catch (_e) {} }
+try { if (ls) { ls.removeItem(uk); ls.removeItem(sk); } } catch (_e2) {}
+}
+function isPaired() { var c = readCreds(); return Boolean(c.apiUrl && c.apiSecret); }
+Core.isPaired = isPaired;
 function refreshOutbox() {
 var b = byId("outbox-badge"), cfg = root.SchaalConfigAndIDB;
 if (!b || !cfg || typeof cfg.getOutboxItems !== "function") return;
@@ -14,8 +41,8 @@ function updateHeader(txt, tone) {
 var p = byId("sync-status-pill");
 if (p) {
 var online = navG ? navG.onLine !== false : true;
-p.textContent = txt || (!online ? "Offline Mode" : ((STATE.isDemo || !Core.isPaired()) ? "Demo (Tap Gear)" : "Synced"));
-p.className = "status-pill " + (tone === "complete" ? "status-complete" : (tone === "skipped" ? "status-skipped" : ((!STATE.isDemo && Core.isPaired()) ? "status-complete" : "status-upcoming")));
+p.textContent = txt || (!online ? "Offline Mode" : ((STATE.isDemo || !isPaired()) ? "Demo (Tap Gear)" : "Synced"));
+p.className = "status-pill " + (tone === "complete" ? "status-complete" : (tone === "skipped" ? "status-skipped" : ((!STATE.isDemo && isPaired()) ? "status-complete" : "status-upcoming")));
 }
 refreshOutbox();
 }
@@ -39,7 +66,7 @@ return j;
 });
 }
 function flushOutbox() {
-var cfg = root.SchaalConfigAndIDB, c = Core.readCreds();
+var cfg = root.SchaalConfigAndIDB, c = readCreds();
 if (!c.apiUrl || !c.apiSecret || !cfg || typeof cfg.getOutboxItems !== "function") return Promise.resolve();
 return Promise.resolve(cfg.getOutboxItems()).then(function (items) {
 if (!Array.isArray(items) || !items.length) return;
@@ -61,7 +88,7 @@ var cfg = root.SchaalConfigAndIDB;
 var mid = (cfg && typeof cfg.generateUuid === "function") ? cfg.generateUuid() : ("mut-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8));
 var rec = Object.assign({ action: act, mutation_id: mid, mutationId: mid, timestamp_utc: new Date().toISOString() }, pl);
 if (cfg && typeof cfg.enqueueMutation === "function") {
-Promise.resolve(cfg.enqueueMutation(rec)).then(function () { refreshOutbox(); if (Core.isPaired()) flushOutbox(); }).catch(function () {});
+Promise.resolve(cfg.enqueueMutation(rec)).then(function () { refreshOutbox(); if (isPaired()) flushOutbox(); }).catch(function () {});
 }
 }
 function applyStatus(sid, uiSt, notes, saveUndo) {
@@ -92,7 +119,7 @@ queueMut("LOG_SESSION_BATCH", { session_key: sess.sessionKey, sessionKey: sess.s
 Core.renderSessionDetail();
 }
 function syncFromBackend(showModal) {
-var c = Core.readCreds(), msg = byId("pairing-status-msg");
+var c = readCreds(), msg = byId("pairing-status-msg");
 if (!c.apiUrl || !c.apiSecret) { openPairingSheet(); return Promise.resolve(false); }
 if (STATE.syncInFlight) return Promise.resolve(false);
 STATE.syncInFlight = true; updateHeader("Syncing...", "upcoming");
@@ -100,7 +127,7 @@ if (showModal && msg) msg.textContent = "Connecting to Google Sheets...";
 return flushOutbox()
 .then(function () { return gasPost(c.apiUrl, c.apiSecret, "GET_WORKBOOK_SNAPSHOT", {}); })
 .then(function (snap) {
-var ex = Core.extractWorkbook(snap);
+var ex = Core.extractWorkbook(snap, false);
 if (!ex.sessions.length) throw new Error("Connected, but 0 workout rows returned from W0..W4 tabs.");
 STATE.workbook = ex.workbook; STATE.sessions = ex.sessions; STATE.calibration = ex.calibration || {}; STATE.isDemo = false;
 saveWbCache();
@@ -170,7 +197,7 @@ if (m) {
 try { var emb = JSON.parse(m[1]); if (emb && Array.isArray(emb.sets) && emb.sets.length) { st.sets = emb.sets.map(function (s) { return { reps: Number(s.reps)||d.repsDefault, weightLb: Number(s.weightLb||0) }; }); st.activeIdx = st.sets.length - 1; st.notes = emb.userNote || ""; } } catch (_e) {}
 } else if (el.actualNotes) st.notes = String(el.actualNotes).trim();
 STATE.activeLogger = st; syncLoggerDom();
-setHidden(byId("set-logger-backdrop"), false); setHidden(byId("set-logger-drawer"), false);
+showPair("set-logger-drawer", "set-logger-backdrop");
 var cfg = root.SchaalConfigAndIDB;
 if (cfg && typeof cfg.getExerciseDraft === "function") {
 Promise.resolve(cfg.getExerciseDraft(el.sessionId)).then(function (r) {
@@ -183,7 +210,7 @@ st.notes = dr.notes != null ? dr.notes : st.notes; syncLoggerDom();
 }).catch(function () {});
 }
 }
-function closeLogger() { saveDraft(); STATE.activeLogger = null; setHidden(byId("set-logger-drawer"), true); setHidden(byId("set-logger-backdrop"), true); if (STATE.activeSessionKey) Core.renderSessionDetail(); }
+function closeLogger() { saveDraft(); STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop"); if (STATE.activeSessionKey) Core.renderSessionDetail(); }
 function cloneNextSet() {
 var lg = STATE.activeLogger; if (!lg || !lg.sets.length) return;
 var prev = lg.sets[lg.sets.length - 1]; lg.sets.push({ reps: prev.reps, weightLb: prev.weightLb });
@@ -207,9 +234,9 @@ items.push("<li><strong>" + esc(tk) + ":</strong> " + esc(typeof ds === "string"
 if (!items.length) items.push("<li><strong>Block ID:</strong> " + esc(el.sessionId) + "</li>");
 zl.innerHTML = items.join("");
 }
-setHidden(byId("clarify-modal-backdrop"), false); setHidden(byId("clarify-modal"), false);
+showPair("clarify-modal", "clarify-modal-backdrop");
 }
-function closeClarify() { setHidden(byId("clarify-modal"), true); setHidden(byId("clarify-modal-backdrop"), true); }
+function closeClarify() { hidePair("clarify-modal", "clarify-modal-backdrop"); }
 function openFormModal() {
 var sess = Core.activeSession(); if (!sess) return;
 var txt = "", exp = root.SchaalSwimAndFormExporter;
@@ -229,17 +256,17 @@ txt = pts.join("\n\n") || ("Main Set:\n" + sess.title);
 setTxt("form-modal-title", "FORM Goggles \u2014 " + sess.title);
 var pv = byId("form-output-preview"); if (pv) { if ("value" in pv) pv.value = txt; pv.textContent = txt; }
 setTxt("form-copy-feedback", "");
-setHidden(byId("form-modal-backdrop"), false); setHidden(byId("form-modal"), false);
+showPair("form-modal", "form-modal-backdrop");
 }
-function closeFormModal() { setHidden(byId("form-modal"), true); setHidden(byId("form-modal-backdrop"), true); }
+function closeFormModal() { hidePair("form-modal", "form-modal-backdrop"); }
 function openPairingSheet() {
-var c = Core.readCreds();
+var c = readCreds();
 if (byId("input-api-url")) byId("input-api-url").value = c.apiUrl;
 if (byId("input-api-secret")) byId("input-api-secret").value = c.apiSecret;
 setTxt("pairing-status-msg", c.apiUrl ? "Paired on this device. Tap Save & Sync to refresh." : "Paste your deployed Apps Script /exec URL and 48-char API_SECRET.");
-setHidden(byId("pairing-modal-backdrop"), false); setHidden(byId("pairing-modal"), false);
+showPair("pairing-modal", "pairing-modal-backdrop");
 }
-function closePairingSheet() { setHidden(byId("pairing-modal"), true); setHidden(byId("pairing-modal-backdrop"), true); }
+function closePairingSheet() { hidePair("pairing-modal", "pairing-modal-backdrop"); }
 function bindEvents() {
 var on = function (id, ev, fn) { var el = byId(id); if (el) el.addEventListener(ev, fn); };
 on("btn-open-pairing", "click", openPairingSheet);
@@ -247,7 +274,7 @@ on("btn-empty-pair", "click", openPairingSheet);
 on("btn-pairing-close", "click", closePairingSheet);
 on("pairing-modal-backdrop", "click", closePairingSheet);
 on("btn-pairing-clear", "click", function () {
-Core.clearCreds();
+clearCreds();
 if (byId("input-api-url")) byId("input-api-url").value = "";
 if (byId("input-api-secret")) byId("input-api-secret").value = "";
 setTxt("pairing-status-msg", "Cleared saved credentials.");
@@ -258,9 +285,9 @@ ev.preventDefault();
 var u = (byId("input-api-url") && byId("input-api-url").value || "").trim(), s = (byId("input-api-secret") && byId("input-api-secret").value || "").trim();
 if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/i.test(u)) { setTxt("pairing-status-msg", "Paste a valid https://script.google.com/macros/s/.../exec URL."); return; }
 if (s.length < 12) { setTxt("pairing-status-msg", "Enter your API_SECRET passkey."); return; }
-Core.writeCreds(u, s); syncFromBackend(true).then(function (ok) { if (ok) setTimeout(closePairingSheet, 600); });
+writeCreds(u, s); syncFromBackend(true).then(function (ok) { if (ok) setTimeout(closePairingSheet, 600); });
 });
-on("btn-sync-now", "click", function () { if (!Core.isPaired()) openPairingSheet(); else syncFromBackend(false); });
+on("btn-sync-now", "click", function () { if (!isPaired()) openPairingSheet(); else syncFromBackend(false); });
 on("btn-prev-week", "click", function () { STATE.weekMondayIso = Core.addDays(STATE.weekMondayIso, -7); if (STATE.activeSessionKey) Core.closeSessionDetail(); else Core.renderWeekCalendar(); });
 on("btn-today-week", "click", function () { STATE.weekMondayIso = Core.getMondayIso(Core.todayIso()); if (STATE.activeSessionKey) Core.closeSessionDetail(); else Core.renderWeekCalendar(); });
 on("btn-next-week", "click", function () { STATE.weekMondayIso = Core.addDays(STATE.weekMondayIso, 7); if (STATE.activeSessionKey) Core.closeSessionDetail(); else Core.renderWeekCalendar(); });
@@ -301,13 +328,13 @@ var ni = byId("input-logger-notes"); if (ni) lg.notes = ni.value.trim();
 var hm = lg.sets.map(function (s, i) { return "Set " + (i+1) + ": " + s.reps + " reps" + (s.weightLb > 0 ? " @ " + s.weightLb + " lb" : ""); }).join("; ");
 var sm = hm + (lg.rpe ? " (RPE " + lg.rpe + ")" : "") + (lg.notes ? " | " + lg.notes : "");
 var tg = JSON.stringify({ v: 1, sets: lg.sets, rpe: lg.rpe, userNote: lg.notes || "" }), sid = lg.sessionId;
-STATE.activeLogger = null; setHidden(byId("set-logger-drawer"), true); setHidden(byId("set-logger-backdrop"), true);
+STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop");
 applyStatus(sid, "complete", sanitizeNote(sm + " [pwa:" + tg + "]"), true);
 });
 on("btn-logger-skip", "click", function () {
 var lg = STATE.activeLogger; if (!lg) return;
 var ni = byId("input-logger-notes"), nv = ni ? ni.value.trim() : "", sid = lg.sessionId;
-STATE.activeLogger = null; setHidden(byId("set-logger-drawer"), true); setHidden(byId("set-logger-backdrop"), true);
+STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop");
 applyStatus(sid, "skipped", nv ? "Skipped: " + nv : "Skipped", true);
 });
 document.addEventListener("click", function (ev) {
@@ -333,7 +360,7 @@ else if (act === "open-logger") openLogger(ae.getAttribute("data-session-id"));
 else if (act === "open-clarify") openClarify(ae.getAttribute("data-session-id"));
 else if (act === "quick-status") applyStatus(ae.getAttribute("data-session-id"), ae.getAttribute("data-status"), undefined, true);
 });
-root.addEventListener("online", function () { updateHeader(); if (Core.isPaired()) flushOutbox(); });
+root.addEventListener("online", function () { updateHeader(); if (isPaired()) flushOutbox(); });
 root.addEventListener("offline", function () { updateHeader("Offline Mode", "upcoming"); });
 }
 function bootCockpit() {
@@ -344,19 +371,19 @@ document.documentElement.classList.add("ios-standalone");
 }
 STATE.selectedDateIso = Core.todayIso(); STATE.weekMondayIso = Core.getMondayIso(STATE.selectedDateIso);
 bindEvents();
-var cfg = root.SchaalConfigAndIDB;
-var pCache = (cfg && typeof cfg.loadWorkbookCache === "function") ? Promise.resolve(cfg.loadWorkbookCache()).catch(function () { return null; }) : Promise.resolve(null);
+var cfg = root.SchaalConfigAndIDB, paired = isPaired();
+var pCache = (paired && cfg && typeof cfg.loadWorkbookCache === "function") ? Promise.resolve(cfg.loadWorkbookCache()).catch(function () { return null; }) : Promise.resolve(null);
 pCache.then(function (cached) {
-var ex = cached ? Core.extractWorkbook(cached) : { sessions: [] };
+var ex = cached ? Core.extractWorkbook(cached, false) : { sessions: [] };
 if (ex.sessions && ex.sessions.length) {
-STATE.workbook = ex.workbook; STATE.sessions = ex.sessions; STATE.calibration = ex.calibration || {}; STATE.isDemo = !Core.isPaired();
+STATE.workbook = ex.workbook; STATE.sessions = ex.sessions; STATE.calibration = ex.calibration || {}; STATE.isDemo = false;
 } else if (cfg && typeof cfg.getDemoWorkbookSnapshot === "function") {
-var dm = Core.extractWorkbook(cfg.getDemoWorkbookSnapshot());
+var dm = Core.extractWorkbook(cfg.getDemoWorkbookSnapshot(), true);
 STATE.workbook = dm.workbook; STATE.sessions = dm.sessions; STATE.calibration = dm.calibration || {}; STATE.isDemo = true;
 }
-if (!Core.weekSessions(STATE.weekMondayIso).length && STATE.sessions.length && !Core.isPaired()) STATE.weekMondayIso = Core.nearestWeek(STATE.selectedDateIso);
+if (!Core.weekSessions(STATE.weekMondayIso).length && STATE.sessions.length) STATE.weekMondayIso = Core.nearestWeek(STATE.selectedDateIso);
 updateHeader(); Core.renderWeekCalendar();
-if (Core.isPaired() && (!navG || navG.onLine !== false)) syncFromBackend(false);
+if (paired && (!navG || navG.onLine !== false)) syncFromBackend(false);
 });
 }
 root.SchaalCockpitApp = {

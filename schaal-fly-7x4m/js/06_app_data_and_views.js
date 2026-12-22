@@ -1,4 +1,4 @@
-/* Schaal 2027 Workout Cockpit PWA - Schema-Adaptive Workbook Normalizer & Views */
+/* Schaal 2027 Workout Cockpit PWA - Schema-Adaptive Workbook Normalizer & Clean Views */
 (function (root) {
 "use strict";
 var STATE = {
@@ -32,6 +32,10 @@ var dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) || 1, 12, 0, 0);
 var w = dt.getDay();
 dt.setDate(dt.getDate() + (w === 0 ? -6 : 1 - w));
 return dt.getFullYear() + "-" + pad2(dt.getMonth() + 1) + "-" + pad2(dt.getDate());
+}
+function diffDaysIso(aIso, bIso) {
+var a = Date.parse(aIso + "T12:00:00"), b = Date.parse(bIso + "T12:00:00");
+return (isNaN(a) || isNaN(b)) ? 0 : Math.round((b - a) / 86400000);
 }
 function fmtShort(iso) {
 if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return String(iso || "");
@@ -166,10 +170,7 @@ return;
 }
 if (typeof node !== "object") return;
 if (isAtomic(node)) { addNorm(normEl(node, pool.length, h)); return; }
-var nh = {
-tab: pickStr(node, TAB_K) || h.tab || "", dt: pickStr(node, DAT_K) || h.dt || "",
-sk: pickStr(node, SKY_K) || h.sk || "", tw: pickStr(node, TMW_K) || h.tw || "", mod: pickStr(node, MOD_K) || h.mod || ""
-};
+var nh = { tab: pickStr(node, TAB_K) || h.tab || "", dt: pickStr(node, DAT_K) || h.dt || "", sk: pickStr(node, SKY_K) || h.sk || "", tw: pickStr(node, TMW_K) || h.tw || "", mod: pickStr(node, MOD_K) || h.mod || "" };
 var ks = Object.keys(node);
 for (var k = 0; k < ks.length; k++) {
 var key = ks[k];
@@ -187,17 +188,14 @@ for (var i = 0; i < ks.length; i++) {
 var v = s[ks[i]];
 if (Array.isArray(v) && v.length) {
 if (typeof v[0] === "string") {
-var r1 = [];
-for (var a = 0; a < v.length; a++) if (atomic.byIdMap[v[a]]) r1.push(atomic.byIdMap[v[a]]);
+var r1 = []; for (var a = 0; a < v.length; a++) if (atomic.byIdMap[v[a]]) r1.push(atomic.byIdMap[v[a]]);
 if (r1.length) return r1;
 } else if (v[0] && typeof v[0] === "object") {
-var r2 = [];
-for (var b = 0; b < v.length; b++) if (isAtomic(v[b]) || Array.isArray(v[b])) { var ne = normEl(v[b], b, h); if (ne) r2.push(ne); }
+var r2 = []; for (var b = 0; b < v.length; b++) if (isAtomic(v[b]) || Array.isArray(v[b])) { var ne = normEl(v[b], b, h); if (ne) r2.push(ne); }
 if (r2.length) return r2;
 }
 } else if (v && typeof v === "object" && !Array.isArray(v)) {
-var vals = asList(v), r3 = [];
-for (var c = 0; c < vals.length; c++) if (isAtomic(vals[c])) { var ne2 = normEl(vals[c], c, h); if (ne2) r3.push(ne2); }
+var vals = asList(v), r3 = []; for (var c = 0; c < vals.length; c++) if (isAtomic(vals[c])) { var ne2 = normEl(vals[c], c, h); if (ne2) r3.push(ne2); }
 if (r3.length) return r3;
 }
 }
@@ -207,6 +205,23 @@ var hit = atomic.pool.filter(function (e) { return e.dateIso === h.dt && (!h.mod
 if (hit.length) return hit;
 }
 return [];
+}
+function cleanTitle(rawT, modKey, els) {
+var t = String(rawT || "").trim();
+var st = t.replace(/^(?:SWIM|STRENGTH|DRYLAND|AEROBIC(?:\s*Z2)?|MOBILITY|REST|SESSION)\s*(?:[\u2013\u2014\-:|/]+\s*)?(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)?\s*(?:[\u2013\u2014\-:|/]+\s*)?/i, "").trim();
+if (st.length >= 4) return st;
+if (els && els.length) {
+var fc = String(els[0].modalityFocus || "").replace(/^(?:SWIM|STRENGTH|AEROBIC(?:\s*Z2)?|MOBILITY|REST)\s*[\u2013\u2014\-:|/]+\s*/i, "").trim();
+if (fc.length >= 4 && !/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(fc)) return fc;
+if (modKey === "rest") return "Active Recovery & Rest";
+var nm = [];
+for (var i = 0; i < Math.min(2, els.length); i++) {
+var bn = String(els[i].blockName || "").replace(/^(?:Warm-?Up|Main Set|Pre-?Set|Cooldown|Block \d+)\s*[:\-\u2013\u2014]\s*/i, "").trim();
+if (bn && nm.indexOf(bn) === -1) nm.push(bn);
+}
+if (nm.length) return nm.join(" + ");
+}
+return modKey === "rest" ? "Active Recovery & Rest" : (t || "Planned Workout");
 }
 function normSessions(list, atomic) {
 var out = [];
@@ -219,7 +234,7 @@ var els = extractSessionEls(s, { tab: tab, dt: dt, sk: skey, tw: slot, mod: modT
 if (!dt && els[0] && els[0].dateIso) dt = els[0].dateIso;
 if (!modTxt) modTxt = (els[0] && (els[0].modalityFocus || els[0].blockName)) || "Session";
 var modKey = normModality(pickStr(s, ["modalityNorm","modality_norm","modalityKey","modality_key"]) || modTxt);
-var title = pickStr(s, ["title","sessionTitle","session_title","focus","modalityFocus","modality_focus","name"]) || modTxt;
+var title = cleanTitle(pickStr(s, ["focus","sessionFocus","title","sessionTitle","session_title","modalityFocus","modality_focus","name"]) || modTxt, modKey, els);
 if (!slot && els[0]) slot = els[0].timeWindow || "";
 if (!tab && els[0]) tab = els[0].tabName || "";
 if (!skey) skey = [tab, dt, slot, title, i].join("::");
@@ -234,48 +249,45 @@ var e = pool[i], sp = (e.timeWindow.match(/^(AM|PM|MID|EVE)/i) || [""])[0].toUpp
 var gk = e.sessionKeyRef || [e.tabName, e.dateIso, sp, e.modalityFocus || "Session"].join("|");
 if (!map[gk]) {
 var mk = normModality(e.modalityFocus || e.blockName);
-map[gk] = { sessionKey: gk, tabName: e.tabName, dateIso: e.dateIso || todayIso(), slot: e.timeWindow, modalityKey: mk, modalityBadge: modLabel(mk), title: e.modalityFocus || e.blockName, elements: [], status: "upcoming", raw: {} };
+map[gk] = { sessionKey: gk, tabName: e.tabName, dateIso: e.dateIso || todayIso(), slot: e.timeWindow, modalityKey: mk, modalityBadge: modLabel(mk), rawT: e.modalityFocus || e.blockName, title: "", elements: [], status: "upcoming", raw: {} };
 order.push(map[gk]);
 }
 map[gk].elements.push(e);
 }
-for (var j = 0; j < order.length; j++) order[j].status = rollupStatus(order[j].elements);
+for (var j = 0; j < order.length; j++) { order[j].title = cleanTitle(order[j].rawT, order[j].modalityKey, order[j].elements); order[j].status = rollupStatus(order[j].elements); }
 return order.sort(function (a, b) { return a.dateIso !== b.dateIso ? (a.dateIso < b.dateIso ? -1 : 1) : (a.sessionKey < b.sessionKey ? -1 : 1); });
 }
 function hasEls(arr) { for (var i = 0; i < arr.length; i++) if (arr[i].elements && arr[i].elements.length > 0) return true; return false; }
-function extractWorkbook(raw) {
+function extractWorkbook(raw, alignToCurrentWeek) {
 var wb = raw || {};
 for (var stp = 0; stp < 3; stp++) {
 var inn = wb.snapshot || wb.workbook || wb.data || wb.result || wb.payload;
 if (inn && typeof inn === "object" && !Array.isArray(inn)) wb = inn; else break;
 }
 var cal = wb.calibration || wb.calibration_zones || wb.calibrationZones || wb.zones || wb.lookup || {};
-var atomic = collectAtomicPool(wb), nav = root.SchaalCalendarNav;
+var atomic = collectAtomicPool(wb), nav = root.SchaalCalendarNav, res = null;
 if (nav && typeof nav.buildSessionsFromWorkbook === "function") {
-var cands = [wb, raw];
-for (var ci = 0; ci < cands.length; ci++) {
 try {
-var b = nav.buildSessionsFromWorkbook(cands[ci]);
+var b = nav.buildSessionsFromWorkbook(wb);
 var bl = Array.isArray(b) ? b : (b && Array.isArray(b.sessions) ? b.sessions : []);
-if (bl.length) { var ns = normSessions(bl, atomic); if (hasEls(ns)) return { workbook: wb, sessions: ns, calibration: cal }; }
+if (bl.length) { var ns = normSessions(bl, atomic); if (hasEls(ns)) res = ns; }
 } catch (_e) {}
 }
-}
+if (!res) {
 var ds = asList(wb.sessions || wb.grouped_sessions || wb.groupedSessions || wb.plan_sessions);
-if (ds.length) { var ns2 = normSessions(ds, atomic); if (hasEls(ns2)) return { workbook: wb, sessions: ns2, calibration: cal }; }
-var wks = asList(wb.weeks || wb.week_blocks || wb.weekBlocks || wb.sheets || wb.tabs), wkS = [];
-for (var w = 0; w < wks.length; w++) {
-var wk = wks[w] || {}, tn = pickStr(wk, TAB_K), ws = asList(wk.sessions || wk.grouped_sessions || wk.groupedSessions);
-for (var k = 0; k < ws.length; k++) wkS.push(Object.assign({ tabName: tn }, ws[k]));
-var days = asList(wk.days || wk.day_blocks || wk.dayBlocks);
-for (var d = 0; d < days.length; d++) {
-var dy = days[d] || {}, dIso = pickStr(dy, DAT_K), dss = asList(dy.sessions);
-for (var s = 0; s < dss.length; s++) wkS.push(Object.assign({ tabName: tn, dateIso: dIso }, dss[s]));
+if (ds.length) { var ns2 = normSessions(ds, atomic); if (hasEls(ns2)) res = ns2; }
+}
+if (!res) res = atomic.pool.length ? groupPool(atomic.pool) : [];
+if (alignToCurrentWeek && res.length) {
+var shift = diffDaysIso(getMondayIso(res[0].dateIso), getMondayIso(todayIso()));
+if (shift !== 0) {
+for (var si = 0; si < res.length; si++) {
+res[si].dateIso = addDays(res[si].dateIso, shift);
+for (var ei = 0; ei < res[si].elements.length; ei++) res[si].elements[ei].dateIso = res[si].dateIso;
 }
 }
-if (wkS.length) { var ns3 = normSessions(wkS, atomic); if (hasEls(ns3)) return { workbook: wb, sessions: ns3, calibration: cal }; }
-if (atomic.pool.length) return { workbook: wb, sessions: groupPool(atomic.pool), calibration: cal };
-return { workbook: wb, sessions: ds.length ? normSessions(ds, atomic) : [], calibration: cal };
+}
+return { workbook: wb, sessions: res, calibration: cal };
 }
 function nearestWeek(refIso) {
 if (!STATE.sessions.length) return getMondayIso(refIso);
@@ -289,61 +301,46 @@ if (d < bestD) { bestD = d; best = pool[i].dateIso; }
 return getMondayIso(best);
 }
 function weekSessions(mon) { var end = addDays(mon, 6); return STATE.sessions.filter(function (s) { return s.dateIso >= mon && s.dateIso <= end; }); }
-function readCreds() {
-var cfg = root.SchaalConfigAndIDB, raw = {};
-var uk = (cfg && cfg.STORAGE_KEY_API_URL) || "SCHAAL_API_URL", sk = (cfg && cfg.STORAGE_KEY_API_SECRET) || "SCHAAL_API_SECRET";
-if (cfg && typeof cfg.getCredentials === "function") { try { raw = cfg.getCredentials() || {}; } catch (_e) {} }
-var u = raw.apiUrl || raw.url || raw.api_url || "", s = raw.apiSecret || raw.secret || raw.api_secret || "";
-try { if (!u && root.localStorage) u = root.localStorage.getItem(uk) || ""; if (!s && root.localStorage) s = root.localStorage.getItem(sk) || ""; } catch (_e2) {}
-return { apiUrl: String(u || "").trim(), apiSecret: String(s || "").trim() };
-}
-function writeCreds(u, s) {
-var cfg = root.SchaalConfigAndIDB; u = String(u || "").trim(); s = String(s || "").trim();
-var uk = (cfg && cfg.STORAGE_KEY_API_URL) || "SCHAAL_API_URL", sk = (cfg && cfg.STORAGE_KEY_API_SECRET) || "SCHAAL_API_SECRET";
-if (cfg && typeof cfg.saveCredentials === "function") {
-try { if (cfg.saveCredentials.length >= 2) cfg.saveCredentials(u, s); else cfg.saveCredentials({ apiUrl: u, apiSecret: s, url: u, secret: s }); }
-catch (_e) { try { cfg.saveCredentials(u, s); } catch (_e2) {} }
-}
-try { if (root.localStorage) { root.localStorage.setItem(uk, u); root.localStorage.setItem(sk, s); } } catch (_e3) {}
-}
-function clearCreds() {
-var cfg = root.SchaalConfigAndIDB;
-var uk = (cfg && cfg.STORAGE_KEY_API_URL) || "SCHAAL_API_URL", sk = (cfg && cfg.STORAGE_KEY_API_SECRET) || "SCHAAL_API_SECRET";
-if (cfg && typeof cfg.clearCredentials === "function") { try { cfg.clearCredentials(); } catch (_e) {} }
-try { if (root.localStorage) { root.localStorage.removeItem(uk); root.localStorage.removeItem(sk); } } catch (_e2) {}
-}
-function isPaired() { var c = readCreds(); return Boolean(c.apiUrl && c.apiSecret); }
 var Core = {
 STATE: STATE, byId: byId, esc: esc, setHidden: setHidden, pad2: pad2, todayIso: todayIso,
 getMondayIso: getMondayIso, addDays: addDays, fmtShort: fmtShort, fmtRange: fmtRange,
 normStatus: normStatus, toSheetStatus: toSheetStatus, rollupStatus: rollupStatus,
 extractWorkbook: extractWorkbook, nearestWeek: nearestWeek, weekSessions: weekSessions,
-readCreds: readCreds, writeCreds: writeCreds, clearCreds: clearCreds, isPaired: isPaired
+isPaired: function () { return false; }
 };
 function renderWeekCalendar() {
 if (byId("week-range-label")) byId("week-range-label").textContent = fmtRange(STATE.weekMondayIso);
-var grid = byId("week-grid"); if (!grid) return;
-var tIso = todayIso(), wSess = weekSessions(STATE.weekMondayIso), h = [];
+var grid = byId("week-grid"), bannerMount = byId("calendarView"); if (!grid) return;
+var tIso = todayIso(), wSess = weekSessions(STATE.weekMondayIso), notices = [], h = [];
 if (STATE.isDemo || !Core.isPaired()) {
-h.push('<div class="swp-notice-bar"><div><strong>Offline Demo Mode</strong> &mdash; Tap the gear icon or button to connect your live Schaal 2027 Google Sheet.</div><button type="button" class="btn btn-primary swp-btn-sm" data-action="open-pairing">Pair Google Sheet</button></div>');
+notices.push('<div class="swp-notice-bar"><div><strong>Sample Offline Preview (Unpaired)</strong> &mdash; Showing sample workouts on this week so you can test cards, Set Logger, and FORM Swim export. Pair your live Schaal 2027 Google Sheet when ready.</div><button type="button" class="btn btn-primary swp-btn-sm" data-action="open-pairing">Pair Google Sheet</button></div>');
 }
 if (!wSess.length && STATE.sessions.length) {
 var f0 = STATE.sessions[0].dateIso, f1 = STATE.sessions[STATE.sessions.length - 1].dateIso;
-h.push('<div class="swp-notice-bar swp-notice-jump"><div>No workouts on <strong>' + esc(fmtRange(STATE.weekMondayIso)) + '</strong> (schedule: ' + esc(fmtShort(f0)) + ' &ndash; ' + esc(fmtShort(f1)) + ').</div><button type="button" class="btn btn-primary swp-btn-sm" data-action="jump-week" data-monday="' + esc(nearestWeek(STATE.weekMondayIso)) + '">Jump to Workouts &rarr;</button></div>');
+notices.push('<div class="swp-notice-bar swp-notice-jump"><div>No workouts scheduled for <strong>' + esc(fmtRange(STATE.weekMondayIso)) + '</strong> (loaded Sheet range: ' + esc(fmtShort(f0)) + ' &ndash; ' + esc(fmtShort(f1)) + ').</div><button type="button" class="btn btn-primary swp-btn-sm" data-action="jump-week" data-monday="' + esc(nearestWeek(STATE.weekMondayIso)) + '">Jump to Scheduled Week &rarr;</button></div>');
 }
+if (bannerMount) bannerMount.innerHTML = notices.join("");
 for (var d = 0; d < 7; d++) {
 var dIso = addDays(STATE.weekMondayIso, d), isT = dIso === tIso;
 var dayS = wSess.filter(function (s) { return s.dateIso === dIso; });
-var pills = dayS.map(function (s) { return '<span class="swp-mod-pill swp-mod-' + esc(s.modalityKey) + '">' + esc(s.modalityBadge) + '</span>'; }).join("");
-h.push('<article class="swp-day-card' + (isT ? ' swp-day-today' : '') + '" data-date="' + esc(dIso) + '"><div class="swp-day-header"><div class="swp-day-title-wrap"><span class="swp-day-name">' + DAYS[d] + '</span><span class="swp-day-date">' + esc(fmtShort(dIso).split(", ")[1] || dIso) + '</span>' + (isT ? '<span class="swp-today-chip">TODAY</span>' : '') + '</div><div class="swp-day-mods">' + (pills || '<span class="swp-no-session-tag">Open / Rest</span>') + '</div></div>');
-if (!dayS.length) h.push('<div class="swp-day-empty">No planned session</div>');
-else {
+h.push('<article class="swp-day-card' + (isT ? ' swp-day-today' : '') + '" data-date="' + esc(dIso) + '"><div class="swp-day-header"><div class="swp-day-title-wrap"><span class="swp-day-name">' + DAYS[d] + '</span>' + (isT ? '<span class="swp-today-chip">TODAY</span>' : '') + '</div><span class="swp-day-date">' + esc(fmtShort(dIso).split(", ")[1] || dIso) + '</span></div>');
+if (!dayS.length) {
+h.push('<div class="swp-day-empty">Rest / Open Day</div>');
+} else {
 h.push('<div class="swp-day-sessions">');
 for (var i = 0; i < dayS.length; i++) {
 var s = dayS[i]; s.status = rollupStatus(s.elements);
+if (s.modalityKey === "rest" && s.elements.length <= 1) {
+var rNote = (s.elements[0] && (s.elements[0].prescription || s.elements[0].blockName)) || "Scheduled recovery day";
+h.push('<button type="button" class="swp-session-card swp-st-skipped" data-action="open-session" data-session-key="' + esc(s.sessionKey) + '"><div class="swp-session-top"><span class="swp-mod-pill swp-mod-rest">REST DAY</span></div><div class="swp-session-title">' + esc(s.title) + '</div><div class="swp-session-meta">' + esc(rNote) + '</div></button>');
+continue;
+}
 var dn = s.elements.filter(function (e) { return e.status === "complete"; }).length;
 var sl = s.status === "complete" ? "COMPLETE" : (s.status === "skipped" ? "SKIPPED" : "UPCOMING");
-h.push('<button type="button" class="swp-session-card swp-st-' + esc(s.status) + '" data-action="open-session" data-session-key="' + esc(s.sessionKey) + '"><div class="swp-session-top"><span class="swp-mod-pill swp-mod-' + esc(s.modalityKey) + '">' + esc(s.modalityBadge) + '</span><span class="swp-status-badge swp-badge-' + esc(s.status) + '">' + sl + '</span></div><div class="swp-session-title">' + esc(s.title) + '</div><div class="swp-session-meta">' + (s.slot ? esc(s.slot) + ' &bull; ' : '') + dn + '/' + s.elements.length + ' blocks complete</div></button>');
+var prev = [];
+for (var pi = 0; pi < Math.min(2, s.elements.length); pi++) prev.push('<div class="swp-preview-item">&bull; ' + esc(s.elements[pi].blockName) + '</div>');
+if (s.elements.length > 2) prev.push('<div class="swp-preview-item">+' + (s.elements.length - 2) + ' more block(s)</div>');
+h.push('<button type="button" class="swp-session-card swp-st-' + esc(s.status) + '" data-action="open-session" data-session-key="' + esc(s.sessionKey) + '"><div class="swp-session-top"><span class="swp-mod-pill swp-mod-' + esc(s.modalityKey) + '">' + esc(s.modalityBadge) + '</span><span class="swp-status-badge swp-badge-' + esc(s.status) + '">' + sl + '</span></div><div class="swp-session-title">' + esc(s.title) + '</div>' + (prev.length ? '<div class="swp-session-preview">' + prev.join("") + '</div>' : '') + '<div class="swp-session-meta">' + (s.slot ? esc(s.slot) + ' &bull; ' : '') + dn + '/' + s.elements.length + ' blocks complete</div></button>');
 }
 h.push('</div>');
 }

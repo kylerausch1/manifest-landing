@@ -240,7 +240,7 @@
         <input id="input-api-url" class="field-input" type="url" autocomplete="off" placeholder="Paste deployed /exec endpoint">
       </div>
       <div class="field-group">
-        <label class="field-label" for="input-api-secret">API Passkey (SCHAAL_API_SECRET)</label>
+        <label class="field-label" for="input-api-secret">API Passkey (Apps Script Property: API_SECRET)</label>
         <input id="input-api-secret" class="field-input" type="password" autocomplete="off" placeholder="Enter your API secret">
       </div>
       <p id="pairing-status-msg" class="pairing-status-msg" role="status" aria-live="polite"></p>
@@ -258,6 +258,7 @@
   <script src="./js/05_modals_and_sync_ui.js" defer></script>
   <script src="./js/06_app_data_and_views.js" defer></script>
   <script src="./js/07_app_modals_and_boot.js" defer></script>
+  <script src="./js/08_app_ui_and_boot.js" defer></script>
   <script>
     if ("serviceWorker" in navigator) {
       var __swReloading = false;

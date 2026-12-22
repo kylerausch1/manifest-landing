@@ -776,8 +776,7 @@ button:disabled {
   }
 }
 
-/* === SWP v4 Clean Responsive Grid, Card Stack, Modal Layering & iOS Safe-Area === */
-[hidden], .hidden { display: none !important; }
+/* === SWP v5 Modal Hidden Cascade Fix, High-Contrast Dark Inputs & Clean 7-Day Grid === */
 .app-root {
   max-width: 1520px !important; margin: 0 auto !important;
   padding-left: max(16px, env(safe-area-inset-left, 0px)) !important;
@@ -797,8 +796,40 @@ html.ios-standalone .week-header { padding-top: calc(max(env(safe-area-inset-top
 @media (min-width: 680px) { #week-grid.week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
 @media (min-width: 1040px) { #week-grid.week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; } }
 @media (min-width: 1400px) { #week-grid.week-grid { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; } }
-.modal-backdrop { z-index: 1000 !important; }
-.modal, #set-logger-drawer {
+
+input, textarea, select, .field-input, #input-api-url, #input-api-secret, #input-logger-notes, #form-output-preview {
+  background-color: #080e1c !important; background: #080e1c !important;
+  color: #f8fafc !important; -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #38bdf8 !important; border: 1.5px solid #3b5387 !important;
+  border-radius: 10px !important; padding: 11px 13px !important;
+  font-size: 14px !important; line-height: 1.45 !important;
+  width: 100% !important; box-sizing: border-box !important; color-scheme: dark !important; opacity: 1 !important;
+}
+input:focus, textarea:focus, select:focus, .field-input:focus {
+  outline: none !important; border-color: #38bdf8 !important; box-shadow: 0 0 0 2px rgba(56,189,248,0.28) !important;
+}
+input::placeholder, textarea::placeholder, .field-input::placeholder {
+  color: #7c93b6 !important; -webkit-text-fill-color: #7c93b6 !important; opacity: 1 !important;
+}
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus,
+textarea:-webkit-autofill, .field-input:-webkit-autofill {
+  -webkit-text-fill-color: #f8fafc !important;
+  -webkit-box-shadow: 0 0 0 1000px #080e1c inset !important;
+  box-shadow: 0 0 0 1000px #080e1c inset !important;
+  border: 1.5px solid #38bdf8 !important;
+}
+.swp-passkey-row { display: flex !important; gap: 8px !important; align-items: center !important; width: 100% !important; }
+.swp-passkey-row input { flex: 1 1 auto !important; min-width: 0 !important; }
+.swp-toggle-secret-btn {
+  flex: 0 0 auto !important; min-height: 44px !important; padding: 8px 13px !important;
+  border-radius: 10px !important; background: #16223c !important; color: #bae6fd !important;
+  border: 1px solid #355084 !important; font-size: 12.5px !important; font-weight: 700 !important; cursor: pointer !important;
+}
+.pairing-status-msg { font-size: 13px !important; line-height: 1.45 !important; color: #fde68a !important; margin: 10px 0 !important; }
+
+.modal-backdrop:not(.hidden):not([hidden]) { z-index: 1000 !important; }
+.modal:not(.hidden):not([hidden]),
+#set-logger-drawer:not(.hidden):not([hidden]) {
   position: fixed !important; left: 50% !important; bottom: 0 !important; top: auto !important;
   transform: translateX(-50%) !important; width: min(100%, 560px) !important;
   max-height: 88dvh !important; overflow-y: auto !important; z-index: 1001 !important;
@@ -807,6 +838,7 @@ html.ios-standalone .week-header { padding-top: calc(max(env(safe-area-inset-top
   padding: 18px 16px calc(env(safe-area-inset-bottom, 12px) + 18px) !important;
   box-shadow: 0 -14px 40px rgba(0,0,0,0.68) !important; box-sizing: border-box !important;
 }
+
 .week-legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0 14px; font-size: 13px; color: #cbd5e1; }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .legend-item::before { content: ""; width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
@@ -898,3 +930,12 @@ button.swp-session-card:hover { border-color: #4b6cb7; }
 .swp-set-row.active { border-color: #38bdf8; box-shadow: 0 0 0 1px rgba(56,189,248,0.4); }
 .swp-set-del { background: transparent; border: none; color: #f87171; font-size: 18px; cursor: pointer; padding: 0 6px; }
 .swp-same-next-btn { width: 100%; min-height: 46px; font-weight: 700; cursor: pointer; }
+
+/* Highest-priority hidden rule MUST stay last in stylesheet */
+[hidden], .hidden,
+.modal.hidden, .modal[hidden],
+.modal-backdrop.hidden, .modal-backdrop[hidden],
+#set-logger-drawer.hidden, #set-logger-drawer[hidden],
+#pairing-modal.hidden, #clarify-modal.hidden, #form-modal.hidden {
+  display: none !important;
+}

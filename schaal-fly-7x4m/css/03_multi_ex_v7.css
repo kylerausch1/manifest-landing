@@ -1,0 +1,99 @@
+/* Schaal 2027 Workout Cockpit PWA - v7 Explicit Target Banner & Segregated Exercise Tabs */
+.swp-focus-banner {
+  background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(22,34,60,0.95)) !important;
+  border: 1.5px solid #38bdf8 !important;
+  border-left: 5px solid #38bdf8 !important;
+  border-radius: 11px !important;
+  padding: 10px 12px !important;
+  margin-bottom: 10px !important;
+}
+.swp-focus-top {
+  display: flex !important; align-items: center !important; justify-content: space-between !important;
+  gap: 8px !important; flex-wrap: wrap !important; margin-bottom: 3px !important;
+}
+.swp-focus-kicker {
+  font-size: 10.2px !important; font-weight: 800 !important; letter-spacing: 0.07em !important;
+  color: #7dd3fc !important; text-transform: uppercase !important;
+}
+.swp-focus-title {
+  font-size: 16px !important; font-weight: 800 !important; line-height: 1.28 !important;
+  color: #ffffff !important; margin: 1px 0 3px !important;
+}
+.swp-focus-sub {
+  font-size: 12.4px !important; font-weight: 600 !important; line-height: 1.38 !important;
+  color: #dbeafe !important;
+}
+.swp-prep-box, .swp-ex-tabs-wrap {
+  background: #0e172a !important; border: 1px solid #23365c !important;
+  border-radius: 11px !important; padding: 8px 10px !important; margin-bottom: 10px !important;
+}
+.swp-prep-hdr {
+  font-size: 10px !important; font-weight: 800 !important; letter-spacing: 0.06em !important;
+  color: #94a9c9 !important; margin-bottom: 7px !important; text-transform: uppercase !important;
+}
+.swp-prep-item {
+  display: flex !important; align-items: center !important; justify-content: space-between !important;
+  gap: 6px !important; padding: 5px 0 !important; border-top: 1px solid rgba(36,54,92,0.55) !important;
+}
+.swp-prep-item:first-of-type { border-top: none !important; padding-top: 2px !important; }
+.swp-prep-toggle {
+  flex: 1 1 auto !important; min-width: 0 !important; display: flex !important; align-items: center !important;
+  flex-wrap: wrap !important; gap: 6px 8px !important; background: transparent !important; border: none !important;
+  padding: 4px 2px !important; text-align: left !important; color: #e6eefc !important; cursor: pointer !important;
+}
+.swp-prep-check {
+  width: 22px !important; height: 22px !important; flex: 0 0 22px !important; border-radius: 6px !important;
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  font-size: 12.5px !important; font-weight: 800 !important;
+  background: rgba(34,197,94,0.2) !important; color: #86efac !important; border: 1px solid rgba(34,197,94,0.55) !important;
+}
+.swp-prep-item.skipped .swp-prep-check {
+  background: rgba(100,116,139,0.2) !important; color: #94a3b8 !important; border-color: rgba(100,116,139,0.45) !important;
+}
+.swp-prep-item.skipped .swp-prep-name { text-decoration: line-through !important; color: #94a3b8 !important; }
+.swp-prep-name { font-size: 13px !important; font-weight: 700 !important; color: #f8fafc !important; }
+.swp-prep-rx { font-size: 11.4px !important; color: #94a9c9 !important; margin-left: auto !important; }
+.swp-prep-expand {
+  flex: 0 0 auto !important; padding: 4px 8px !important; border-radius: 7px !important;
+  background: #16223c !important; border: 1px solid #2d4473 !important; color: #bae6fd !important;
+  font-size: 11px !important; font-weight: 700 !important; cursor: pointer !important;
+}
+.swp-ex-tabs {
+  display: grid !important; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)) !important;
+  gap: 7px !important;
+}
+.swp-ex-tab {
+  display: flex !important; flex-direction: column !important; align-items: flex-start !important;
+  gap: 3px !important; padding: 9px 10px !important; border-radius: 10px !important;
+  background: #16223c !important; border: 1.5px solid #2a3f6d !important;
+  color: #dbeafe !important; text-align: left !important; cursor: pointer !important;
+}
+.swp-ex-tab.filled { border-color: rgba(34,197,94,0.55) !important; }
+.swp-ex-tab.active {
+  background: linear-gradient(180deg, rgba(59,130,246,0.26), #182747) !important;
+  border-color: #38bdf8 !important; box-shadow: 0 0 0 1px rgba(56,189,248,0.4) !important;
+}
+.swp-ex-tab.skipped { opacity: 0.68 !important; border-color: #475569 !important; }
+.swp-ex-tab-top { display: flex !important; width: 100% !important; justify-content: space-between !important; align-items: center !important; }
+.swp-ex-tab-num { font-size: 10.5px !important; font-weight: 800 !important; color: #7dd3fc !important; }
+.swp-ex-tab-badge {
+  font-size: 9.5px !important; font-weight: 800 !important; padding: 1px 6px !important;
+  border-radius: 999px !important; background: rgba(245,158,11,0.2) !important; color: #fcd34d !important;
+}
+.swp-ex-tab-title { font-size: 13px !important; font-weight: 800 !important; color: #ffffff !important; line-height: 1.25 !important; }
+.swp-ex-tab-meta { font-size: 11.2px !important; color: #94a9c9 !important; }
+.swp-ex-skip-pill {
+  font-size: 11px !important; font-weight: 700 !important; padding: 4px 9px !important;
+  border-radius: 999px !important; background: #1a263e !important; color: #cbd5e1 !important;
+  border: 1px solid #475569 !important; cursor: pointer !important;
+}
+.swp-ex-skip-pill.active { background: rgba(245,158,11,0.22) !important; color: #fde68a !important; border-color: #f59e0b !important; }
+.swp-skipped-note {
+  padding: 12px !important; border-radius: 10px !important; background: rgba(100,116,139,0.16) !important;
+  border: 1px dashed #475569 !important; font-size: 13px !important; color: #cbd5e1 !important; margin-bottom: 8px !important;
+}
+.swp-next-ex-btn {
+  width: 100% !important; min-height: 44px !important; margin-top: 10px !important;
+  border-radius: 10px !important; background: #182949 !important; border: 1px solid #38bdf8 !important;
+  color: #bae6fd !important; font-size: 13.2px !important; font-weight: 800 !important; cursor: pointer !important;
+}

@@ -32,12 +32,26 @@ function extractRpeAndHr(txt, defRpe) {
 }
 
 function detectLoggerMode(session, el) {
-  var txt = [el.blockName, el.prescription, el.calibratedTarget, el.modalityFocus].join(" ");
+  var bName = el.blockName || "", rx = el.prescription || "", cal = el.calibratedTarget || "", mf = el.modalityFocus || "";
+  var head = [bName, rx].join(" "), txt = [bName, rx, cal, mf].join(" ");
   var sk = (session && session.modalityKey) || "";
-  if (/\b\d+(?:\.\d+)?\s*(?:lbs?|#)\b/i.test(txt) && !/\bstr\/25|per\s+\d+\s*[ym]\b/i.test(txt)) return "strength";
-  if (sk === "swim" || /\b(?:\d+\s*[x\u00d7]\s*\d+\s*(?:y|yd|yds|m)\b|per\s+\d+\s*(?:y|m)\b|str\/25|udk\b|aquatic|swim-?down|broken-?\d+\s*fly)\b/i.test(txt)) return "swim";
-  if (sk === "aerobic" || /\b(?:peloton|watt|cadence|zone\s*2|z2\b|erg\b|walk|jog)\b/i.test(txt)) return "aerobic";
-  if (sk === "mobility" || /\b(?:pancake|stretch|mobility|hold\b|per\s+side)\b/i.test(txt)) return "mobility";
+  var isMobBlock = (sk === "mobility" || /\b(?:mobility|pancake|pike|bridge\s+toolkit|shoulder\s+toolkit|ankle\s+stiffness|ankle\s+stack|ankle\s+sit|unloaded\s+joint\s+glides?)\b/i.test(mf + " " + bName)) &&
+    !/\b(?:peloton|zone\s*2|z2\b|erg\b)\b/i.test(bName);
+
+  if (sk === "swim" || /\b\d+\s*[x\u00d7]\s*\d+\s*(?:y|yd|yds|m)\b/i.test(head) ||
+      (!isMobBlock && /\b(?:per\s+\d+\s*(?:y|m)\b|str\/25|udk\b|aquatic|swim-?down|broken-?\d+\s*fly)\b/i.test(txt))) {
+    return "swim";
+  }
+  if (/\b\d+(?:\.\d+)?\s*(?:lbs?|#)\b/i.test(txt) && !/\bstr\/25|per\s+\d+\s*[ym]\b/i.test(txt)) {
+    return isMobBlock ? "mobility" : "strength";
+  }
+  if (sk === "aerobic" || /\b(?:peloton|watt|cadence|zone\s*2|z2\b|erg\b)\b/i.test(txt) ||
+      (!isMobBlock && /\b(?:brisk\s+walk|treadmill|jog)\b/i.test(head))) {
+    return "aerobic";
+  }
+  if (isMobBlock || /\b(?:pancake|stretch|mobility|stiffness|glides?|hold\b|per\s+side|\/side\b)\b/i.test(txt)) {
+    return "mobility";
+  }
   return "strength";
 }
 
@@ -189,7 +203,7 @@ function summarizeLoggerState(lg) {
 
 function buildTrimmedPwaStateJson(lg, userNote) {
   if (!lg || typeof lg !== "object") return "";
-  var clean = { v: 5, mode: lg.mode || "swim" };
+  var clean = { v: 5, parserRev: 2, mode: lg.mode || "swim" };
   if (lg.rpe !== undefined) clean.rpe = lg.rpe;
   if (userNote) clean.userNote = userNote;
   if (clean.mode === "swim") {
@@ -210,8 +224,10 @@ function buildTrimmedPwaStateJson(lg, userNote) {
     clean.subItems = lg.subItems.map(function (it) {
       var ci = { label: it.label || "", status: it.status || "complete", isWeighted: Boolean(it.isWeighted) };
       if (it.code) ci.code = it.code;
+      if (it.unitSuffix && it.unitSuffix !== "lb") ci.unitSuffix = it.unitSuffix;
       if (it.weightStepLb) ci.weightStepLb = it.weightStepLb;
       if (it.expandedLog) ci.expandedLog = true;
+      if (it.userWeighted) ci.userWeighted = true;
       if (Array.isArray(it.sets)) ci.sets = it.sets;
       return ci;
     });

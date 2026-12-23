@@ -1,4 +1,4 @@
-/* Schaal 2027 Workout Cockpit PWA - Per-Rep Swim & Multi-Exercise Drawer UI Controller */
+/* Schaal 2027 Workout Cockpit PWA - Per-Rep Swim & Mobility/Strength Drawer Controller (v10) */
 (function (root) {
 "use strict";
 var Core = root.SchaalAppCore;
@@ -20,9 +20,15 @@ function hideLegacySteppers() {
   });
 }
 
-function markDirty() {
-  if (STATE.activeLogger) STATE.activeLogger.isDirty = true;
+function ctrlBox(lbl, act, negDir, midHtml, posDir) {
+  return '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">' + lbl + '</span><div class="swp-ctrl-row">' +
+    '<button type="button" class="swp-step-btn" data-logger-action="' + act + '" data-dir="' + negDir + '">&minus;</button>' +
+    midHtml +
+    '<button type="button" class="swp-step-btn" data-logger-action="' + act + '" data-dir="' + posDir + '">+</button>' +
+  '</div></div>';
 }
+
+function markDirty() { if (STATE.activeLogger) STATE.activeLogger.isDirty = true; }
 
 function saveDraft() {
   var lg = STATE.activeLogger;
@@ -38,20 +44,16 @@ function saveDraft() {
 }
 
 function serializeLoggerBundle(lg) {
-  var ni = byId("input-logger-notes");
-  var noteVal = ni ? ni.value.trim() : (lg.notes || "");
+  var ni = byId("input-logger-notes"), noteVal = ni ? ni.value.trim() : (lg.notes || "");
   lg.notes = noteVal;
   return Core.serializeStateBundle(lg, noteVal);
 }
 
-function serializeLoggerNotes(lg) {
-  return serializeLoggerBundle(lg).actualNotes;
-}
+function serializeLoggerNotes(lg) { return serializeLoggerBundle(lg).actualNotes; }
 
-function syncLoggerDom(revealActiveRow) {
+function syncLoggerDom(revealTarget) {
   var lg = STATE.activeLogger; if (!lg) return;
-  var dr = byId("set-logger-drawer");
-  var prevDrawerScroll = dr ? dr.scrollTop : null;
+  var dr = byId("set-logger-drawer"), prevDrawerScroll = dr ? dr.scrollTop : null;
   var oldList = dr && dr.querySelector ? dr.querySelector(".swp-set-list") : null;
   var prevListScroll = oldList ? oldList.scrollTop : 0;
 
@@ -63,10 +65,7 @@ function syncLoggerDom(revealActiveRow) {
   hideLegacySteppers();
   var ni = byId("input-logger-notes"); if (ni && document.activeElement !== ni) ni.value = lg.notes || "";
   var svBtn = byId("btn-logger-save");
-  if (svBtn) {
-    var detCount = Core.getDetailedItems ? Core.getDetailedItems(lg).length : 1;
-    svBtn.textContent = lg.mode === "swim" ? "\u2713 Save to Sheet & Complete" : (lg.mode === "aerobic" ? "\u2713 Save to Sheet & Complete" : (detCount > 1 ? ("\u2713 Save All " + detCount + " to Sheet") : "\u2713 Save Sets to Sheet"));
-  }
+  if (svBtn && Core.computeSaveButtonLabel) svBtn.textContent = Core.computeSaveButtonLabel(lg);
 
   var pnl = byId("swp-multiset-panel"); if (!pnl) return;
   var rxToggle = lg.longRx ? '<button type="button" class="swp-rx-toggle" data-logger-action="toggle-rx">' + (lg.rxExpanded ? 'Hide full row prescription \u25b4' : 'Show full row prescription \u25be') + '</button>' : '';
@@ -76,14 +75,13 @@ function syncLoggerDom(revealActiveRow) {
   if (lg.mode === "swim") {
     lg.reps = Core.normalizeSwimReps(lg.reps, lg.hr, lg.countUnit);
     lg.activeIdx = Math.max(0, Math.min(Number(lg.activeIdx) || 0, lg.reps.length - 1));
-    var cur = lg.reps[lg.activeIdx] || lg.reps[0];
+    var cur = lg.reps[lg.activeIdx] || lg.reps[0], rNum = lg.activeIdx + 1;
     var sUnit = lg.strokeUnit || "str/25y", sTitle = lg.strokeTitle || ("STROKES / LEN (" + sUnit + ")");
     var sChips = [[1,"0.1s"],[5,"0.5s"],[10,"1.0s"],[50,"5.0s"]].map(function (c) {
       return '<button type="button" class="swp-step-chip' + (lg.stepTenths === c[0] ? ' active' : '') + '" data-logger-action="set-swim-step" data-step="' + c[0] + '">&plusmn;' + c[1] + '</button>';
     }).join("");
     var swimSub = [lg.plannedReps + " \u00d7 " + lg.distLabel, lg.cycleBadge, lg.splitBadge ? ("Target " + lg.splitBadge) : ""].filter(Boolean).join(" \u2022 ");
     var doneRxBtn = '<button type="button" class="swp-quick-rx-btn" data-logger-action="complete-as-rx">\u2713 Done As Rx</button>';
-
     var rRows = lg.reps.map(function (r, idx) {
       var lbl = (lg.reps.length === 1 && lg.plannedReps > 1) ? ("Rep 1 (or " + lg.plannedReps + "\u00d7" + lg.distLabel + " Avg)") : ("Rep #" + (idx + 1) + " (" + lg.distLabel + ")");
       var badges = [];
@@ -91,38 +89,32 @@ function syncLoggerDom(revealActiveRow) {
       if (r.hr > 0) badges.push(esc(r.hr + " bpm"));
       if (r.udk > 0) badges.push(esc(r.udk + " UDK"));
       var sumHtml = '<strong>' + fmtTenths(r.splitTenths) + '</strong>' + (badges.length ? (' <span class="swp-rep-sub">&bull; ' + badges.join(' &bull; ') + '</span>') : '');
-      return '<div class="swp-set-row' + (idx === lg.activeIdx ? ' active' : '') + '" data-rep-row="' + idx + '" data-logger-action="select-set" data-idx="' + idx + '">' +
-        '<span class="swp-set-num">' + esc(lbl) + '</span>' +
-        '<span class="swp-set-vals">' + sumHtml + '</span>' +
-        (lg.reps.length > 1 ? '<button type="button" class="swp-set-del" data-logger-action="remove-set" data-idx="' + idx + '" aria-label="Remove rep">&times;</button>' : '') +
-      '</div>';
+      return '<div class="swp-set-row' + (idx === lg.activeIdx ? ' active' : '') + '" data-rep-row="' + idx + '" data-logger-action="select-set" data-idx="' + idx + '"><span class="swp-set-num">' + esc(lbl) + '</span><span class="swp-set-vals">' + sumHtml + '</span>' + (lg.reps.length > 1 ? '<button type="button" class="swp-set-del" data-logger-action="remove-set" data-idx="' + idx + '" aria-label="Remove rep">&times;</button>' : '') + '</div>';
     }).join("");
-
     var fillBtn = (lg.plannedReps > 1 && lg.reps.length < lg.plannedReps) ? '<button type="button" class="btn btn-nav swp-fill-reps-btn" data-logger-action="fill-planned-reps">Fill All ' + lg.plannedReps + '</button>' : '';
+    var splitVal = esc(fmtTenths(cur.splitTenths).replace(/s$/, ""));
     pnl.innerHTML = rxToggle +
       Core.renderFocusBanner("NOW LOGGING \u2022 SWIM SET", lg.blockTitle || "Swim Block", swimSub, doneRxBtn) +
       '<div class="swp-rep-list-hdr"><span>LOGGED REPS (' + lg.reps.length + ' OF ' + lg.plannedReps + ' PLANNED)</span><span>TAP ANY REP TO EDIT</span></div>' +
       '<div class="swp-set-list swp-set-list-expanded">' + rRows + '</div>' +
       '<div class="swp-copy-row"><button type="button" id="swp-btn-same-next-set" class="btn btn-swim swp-same-next-btn" data-logger-action="same-next-set">+ Next Rep (Clone #' + lg.reps.length + ' \u2192 #' + (lg.reps.length + 1) + ')</button>' + fillBtn + '</div>' +
-      '<div class="swp-rep-editor-card">' +
-        '<div class="swp-rep-editor-hdr">EDITING REP #' + (lg.activeIdx + 1) + ' (' + esc(lg.distLabel) + ') \u2014 SAVED PER REP</div>' +
+      '<div class="swp-rep-editor-card"><div class="swp-rep-editor-hdr">EDITING REP #' + rNum + ' (' + esc(lg.distLabel) + ') \u2014 SAVED PER REP</div>' +
         '<div class="swp-step-bar"><span class="swp-step-label">Split Step:</span>' + sChips + '</div>' +
         '<div class="swp-ctrl-grid">' +
-          '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">SPLIT TIME (Rep #' + (lg.activeIdx + 1) + ')</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-split" data-dir="-1">&minus;</button><input id="swp-direct-split" class="swp-ctrl-input" type="text" inputmode="decimal" value="' + esc(fmtTenths(cur.splitTenths).replace(/s$/,"")) + '" aria-label="Rep split time"><button type="button" class="swp-step-btn" data-logger-action="step-split" data-dir="1">+</button></div></div>' +
-          '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">' + esc(sTitle) + '</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-strokes" data-dir="-1">&minus;</button><input id="swp-direct-strokes" class="swp-ctrl-input" type="text" inputmode="decimal" value="' + esc(cur.strokes) + '" placeholder="\u2014" aria-label="Strokes per length"><button type="button" class="swp-step-btn" data-logger-action="step-strokes" data-dir="1">+</button></div></div>' +
-          '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">REP #' + (lg.activeIdx + 1) + ' HR (BPM)</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-rep-hr" data-dir="-1">&minus;</button><input id="swp-direct-hr" class="swp-ctrl-input" type="text" inputmode="numeric" value="' + (cur.hr > 0 ? cur.hr : "") + '" placeholder="\u2014" aria-label="Rep heart rate bpm"><button type="button" class="swp-step-btn" data-logger-action="step-rep-hr" data-dir="1">+</button></div></div>' +
-          '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">UDK / WALL (Rep #' + (lg.activeIdx + 1) + ')</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-udk" data-dir="-1">&minus;</button><input id="swp-direct-udk" class="swp-ctrl-input" type="text" inputmode="numeric" value="' + (cur.udk > 0 ? cur.udk : "") + '" placeholder="\u2014" aria-label="UDK kicks per wall"><button type="button" class="swp-step-btn" data-logger-action="step-udk" data-dir="1">+</button></div></div>' +
-        '</div>' +
-      '</div>' +
+          ctrlBox('SPLIT TIME (Rep #' + rNum + ')', 'step-split', -1, '<input id="swp-direct-split" class="swp-ctrl-input" type="text" inputmode="decimal" value="' + splitVal + '" aria-label="Rep split time">', 1) +
+          ctrlBox(esc(sTitle), 'step-strokes', -1, '<input id="swp-direct-strokes" class="swp-ctrl-input" type="text" inputmode="decimal" value="' + esc(cur.strokes) + '" placeholder="\u2014" aria-label="Strokes per length">', 1) +
+          ctrlBox('REP #' + rNum + ' HR (BPM)', 'step-rep-hr', -1, '<input id="swp-direct-hr" class="swp-ctrl-input" type="text" inputmode="numeric" value="' + (cur.hr > 0 ? cur.hr : "") + '" placeholder="\u2014" aria-label="Rep heart rate bpm">', 1) +
+          ctrlBox('UDK / WALL (Rep #' + rNum + ')', 'step-udk', -1, '<input id="swp-direct-udk" class="swp-ctrl-input" type="text" inputmode="numeric" value="' + (cur.udk > 0 ? cur.udk : "") + '" placeholder="\u2014" aria-label="UDK kicks per wall">', 1) +
+        '</div></div>' +
       '<div class="swp-set-rpe-bar"><span class="swp-ctrl-lbl" style="margin:0">SET OVERALL RPE (ALL REPS, 1\u201310)</span><div class="swp-ctrl-row" style="width:150px"><button type="button" class="swp-step-btn" data-logger-action="step-rpe" data-dir="-1">&minus;</button><span class="swp-ctrl-val">' + lg.rpe.toFixed(1) + '</span><button type="button" class="swp-step-btn" data-logger-action="step-rpe" data-dir="1">+</button></div></div>';
   } else if (lg.mode === "aerobic") {
     pnl.innerHTML = rxToggle +
       Core.renderFocusBanner("NOW LOGGING \u2022 AEROBIC CONDITIONING", lg.blockTitle || "Aerobic Session", "Prescribed: " + lg.durationMin + " min" + (lg.watts > 0 ? (" @ ~" + lg.watts + " W") : ""), "") +
       '<div class="swp-ctrl-grid">' +
-        '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">DURATION (MIN)</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-dur" data-dir="-5">&minus;</button><span class="swp-ctrl-val">' + lg.durationMin + 'm</span><button type="button" class="swp-step-btn" data-logger-action="step-dur" data-dir="5">+</button></div></div>' +
-        '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">AVG POWER (WATTS)</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-watts" data-dir="-5">&minus;</button><input id="swp-direct-watts" class="swp-ctrl-input" type="text" inputmode="numeric" value="' + (lg.watts > 0 ? lg.watts : "") + '" placeholder="\u2014"><button type="button" class="swp-step-btn" data-logger-action="step-watts" data-dir="5">+</button></div></div>' +
-        '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">AVG HR (BPM)</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-hr" data-dir="-1">&minus;</button><button type="button" class="swp-ctrl-val swp-ctrl-clearable" data-logger-action="clear-hr">' + (lg.hr > 0 ? (lg.hr + " bpm") : "\u2014") + '</button><button type="button" class="swp-step-btn" data-logger-action="step-hr" data-dir="1">+</button></div></div>' +
-        '<div class="swp-ctrl-box"><span class="swp-ctrl-lbl">EFFORT (RPE 1\u201310)</span><div class="swp-ctrl-row"><button type="button" class="swp-step-btn" data-logger-action="step-rpe" data-dir="-1">&minus;</button><span class="swp-ctrl-val">' + lg.rpe.toFixed(1) + '</span><button type="button" class="swp-step-btn" data-logger-action="step-rpe" data-dir="1">+</button></div></div>' +
+        ctrlBox('DURATION (MIN)', 'step-dur', -5, '<span class="swp-ctrl-val">' + lg.durationMin + 'm</span>', 5) +
+        ctrlBox('AVG POWER (WATTS)', 'step-watts', -5, '<input id="swp-direct-watts" class="swp-ctrl-input" type="text" inputmode="numeric" value="' + (lg.watts > 0 ? lg.watts : "") + '" placeholder="\u2014">', 5) +
+        ctrlBox('AVG HR (BPM)', 'step-hr', -1, '<button type="button" class="swp-ctrl-val swp-ctrl-clearable" data-logger-action="clear-hr">' + (lg.hr > 0 ? (lg.hr + " bpm") : "\u2014") + '</button>', 1) +
+        ctrlBox('EFFORT (RPE 1\u201310)', 'step-rpe', -1, '<span class="swp-ctrl-val">' + lg.rpe.toFixed(1) + '</span>', 1) +
       '</div>';
   } else {
     pnl.innerHTML = Core.renderMultiExercisePanel(lg, rxToggle);
@@ -131,11 +123,9 @@ function syncLoggerDom(revealActiveRow) {
   var newList = dr && dr.querySelector ? dr.querySelector(".swp-set-list") : null;
   if (newList && prevListScroll > 0) newList.scrollTop = prevListScroll;
   if (dr && prevDrawerScroll != null) dr.scrollTop = prevDrawerScroll;
-  if (revealActiveRow && dr && dr.querySelector) {
-    var activeRow = dr.querySelector(".swp-set-row.active");
-    if (activeRow && typeof activeRow.scrollIntoView === "function") {
-      try { activeRow.scrollIntoView({ block: "nearest" }); } catch (_e) {}
-    }
+  if (revealTarget && dr && dr.querySelector) {
+    var focusEl = revealTarget === "banner" ? (byId("swp-detailed-focus-anchor") || dr.querySelector(".swp-set-row.active")) : dr.querySelector(".swp-set-row.active");
+    if (focusEl && typeof focusEl.scrollIntoView === "function") { try { focusEl.scrollIntoView({ block: "nearest" }); } catch (_e) {} }
   }
 }
 
@@ -147,44 +137,16 @@ function buildInitialState(session, el) {
     return Object.assign(base, {
       plannedReps: sw.plannedReps, distLabel: sw.distLabel, isFly: sw.isFly, cycleBadge: sw.cycleBadge, splitBadge: sw.splitBadge,
       stepTenths: sw.stepTenths, strokeUnit: sw.strokeUnit, strokeTitle: sw.strokeTitle, defaultStrokeSeed: sw.defaultStrokeSeed,
-      rpe: sw.rpe,
-      reps: [{ splitTenths: sw.splitTenths, strokes: sw.strokesVal, hr: sw.hr, udk: sw.udkVal }]
+      rpe: sw.rpe, reps: [{ splitTenths: sw.splitTenths, strokes: sw.strokesVal, hr: sw.hr, udk: sw.udkVal }]
     });
   }
   if (mode === "aerobic") {
     var ae = Core.parseAerobicSpec(el);
     return Object.assign(base, { durationMin: ae.durationMin, watts: ae.watts, hr: ae.hr, rpe: ae.rpe });
   }
-  var stSpec = Core.parseStrengthSpec(el);
-  var multi = Core.buildMultiExerciseState(session, el, stSpec.rpe);
+  var stSpec = Core.parseStrengthSpec(el), multi = Core.buildMultiExerciseState(session, el, stSpec.rpe);
   if (Core.enrichFromCalibratedTarget) Core.enrichFromCalibratedTarget(multi, el.calibratedTarget);
   return Object.assign(base, { mode: "multi_ex" }, multi);
-}
-
-function restoreSavedSubItems(targetState, saved) {
-  if (!saved || typeof saved !== "object") return false;
-  if (Array.isArray(saved.subItems) && saved.subItems.length === targetState.subItems.length) {
-    for (var i = 0; i < targetState.subItems.length; i++) {
-      var src = saved.subItems[i];
-      if (src && Array.isArray(src.sets) && src.sets.length) targetState.subItems[i].sets = src.sets;
-      if (src && src.status) targetState.subItems[i].status = src.status;
-      if (src && src.weightStepLb) targetState.subItems[i].weightStepLb = Number(src.weightStepLb) || targetState.subItems[i].weightStepLb;
-      if (src && src.expandedLog) targetState.subItems[i].expandedLog = true;
-      if (src && src.activeSetIdx != null) targetState.subItems[i].activeSetIdx = Number(src.activeSetIdx) || 0;
-    }
-    if (saved.activeExIdx != null) targetState.activeExIdx = Math.min(Number(saved.activeExIdx) || 0, targetState.subItems.length - 1);
-    if (saved.rpe) targetState.rpe = Number(saved.rpe);
-    return true;
-  }
-  if (Array.isArray(saved.sets) && saved.sets.length && targetState.subItems.length === 1) {
-    targetState.subItems[0].sets = saved.sets.map(function (s) {
-      return { reps: Number(s.reps || s.amount) || targetState.subItems[0].repsDefault, weightLb: Number(s.weightLb || 0) };
-    });
-    targetState.subItems[0].activeSetIdx = targetState.subItems[0].sets.length - 1;
-    if (saved.rpe) targetState.rpe = Number(saved.rpe);
-    return true;
-  }
-  return false;
 }
 
 function extractSavedElementStateJson(el) {
@@ -201,8 +163,7 @@ function openLogger(sid) {
   setTxt("drawer-block-label", el.sessionId + (el.timeWindow ? " \u2022 " + el.timeWindow : ""));
   setTxt("drawer-exercise-title", el.blockName);
   setTxt("drawer-target-summary", rx);
-  var st = buildInitialState(hit.session, el);
-  var rawStateJson = extractSavedElementStateJson(el);
+  var st = buildInitialState(hit.session, el), rawStateJson = extractSavedElementStateJson(el);
   if (rawStateJson) {
     try {
       var emb = JSON.parse(rawStateJson);
@@ -216,8 +177,8 @@ function openLogger(sid) {
           if (emb.watts != null) st.watts = Number(emb.watts) || 0;
           if (emb.hr != null) st.hr = Number(emb.hr) || 0;
           if (emb.rpe) st.rpe = Number(emb.rpe);
-        } else if (st.mode === "multi_ex") {
-          restoreSavedSubItems(st, emb);
+        } else if (st.mode === "multi_ex" && Core.restoreSavedSubItems) {
+          Core.restoreSavedSubItems(st, emb);
         }
         st.notes = emb.userNote != null ? String(emb.userNote) : "";
       }
@@ -250,7 +211,10 @@ function openLogger(sid) {
           ok = true;
         } else if (st.mode === "aerobic" && d.mode === "aerobic") {
           st.durationMin = d.durationMin || st.durationMin; st.watts = d.watts || 0; st.hr = d.hr || 0; ok = true;
-        } else if (st.mode === "multi_ex") ok = restoreSavedSubItems(st, d);
+        } else if (st.mode === "multi_ex" && Core.restoreSavedSubItems) {
+          ok = Core.restoreSavedSubItems(st, d);
+          if (!ok && typeof cfg.deleteExerciseDraft === "function") { try { cfg.deleteExerciseDraft(el.sessionId); } catch (_e3) {} }
+        }
         if (ok) {
           st.isDirty = true;
           if (d.rpe) st.rpe = Number(d.rpe);
@@ -299,9 +263,20 @@ function handleLoggerAction(la, btn, ev) {
   if (la === "select-ex") { lg.activeExIdx = Number(btn.getAttribute("data-ex-idx")) || 0; syncLoggerDom(false); return; }
   if (la === "select-set") {
     var sIdx = Number(btn.getAttribute("data-idx")) || 0;
-    if (lg.mode === "swim") lg.activeIdx = sIdx;
-    else { var sx = getAct(lg); if (sx) sx.activeSetIdx = sIdx; }
+    if (lg.mode === "swim") lg.activeIdx = sIdx; else { var sx = getAct(lg); if (sx) sx.activeSetIdx = sIdx; }
     syncLoggerDom(false); return;
+  }
+  if (la === "collapse-prep") {
+    var cIdx = Number(btn.getAttribute("data-ex-idx"));
+    var colEx = (!isNaN(cIdx) && lg.subItems && lg.subItems[cIdx]) ? lg.subItems[cIdx] : getAct(lg);
+    if (colEx && !colEx.isWeighted) {
+      colEx.expandedLog = false;
+      var remDet = Core.getDetailedItems ? Core.getDetailedItems(lg) : [];
+      if (remDet.length) lg.activeExIdx = remDet[0].index;
+      if (lg.isDirty) saveDraft();
+      syncLoggerDom(false);
+    }
+    return;
   }
 
   markDirty();
@@ -311,8 +286,17 @@ function handleLoggerAction(la, btn, ev) {
     return;
   }
   if (la === "expand-prep") {
-    var eIdx = Number(btn.getAttribute("data-ex-idx")) || 0;
-    if (lg.subItems && lg.subItems[eIdx]) { lg.subItems[eIdx].expandedLog = true; lg.activeExIdx = eIdx; saveDraft(); syncLoggerDom(false); }
+    var eIdx = Number(btn.getAttribute("data-ex-idx")) || 0, exIt = lg.subItems && lg.subItems[eIdx];
+    if (exIt) {
+      exIt.expandedLog = true; exIt.status = "complete";
+      if (!exIt.isWeighted && exIt.loadHintStep) exIt.weightStepLb = exIt.loadHintStep;
+      lg.activeExIdx = eIdx; saveDraft(); syncLoggerDom("banner");
+    }
+    return;
+  }
+  if (la === "clear-ex-load") {
+    var bwEx = getAct(lg);
+    if (bwEx && Core.resetSubItemToBw) { Core.resetSubItemToBw(lg, bwEx); saveDraft(); syncLoggerDom(false); }
     return;
   }
   if (la === "toggle-ex-skip") {
@@ -332,7 +316,7 @@ function handleLoggerAction(la, btn, ev) {
   }
   if (la === "remove-last-set") {
     if (lg.mode === "swim") { if (lg.reps.length > 1) { lg.reps.pop(); lg.activeIdx = Math.min(lg.activeIdx, lg.reps.length - 1); } }
-    else { var rEx = getAct(lg); if (rEx && rEx.sets.length > 1) { rEx.sets.pop(); rEx.activeSetIdx = Math.min(rEx.activeSetIdx, rEx.sets.length - 1); } }
+    else { var rEx = getAct(lg); if (rEx && rEx.sets.length > 1) { rEx.sets.pop(); rEx.activeSetIdx = Math.min(rEx.activeSetIdx, rEx.sets.length - 1); if (Core.syncWeightedCounts) Core.syncWeightedCounts(lg); } }
     saveDraft(); syncLoggerDom(false); return;
   }
   if (la === "fill-planned-reps" && lg.mode === "swim") {
@@ -344,39 +328,27 @@ function handleLoggerAction(la, btn, ev) {
     if (ev) ev.stopPropagation();
     var dIdx = Number(btn.getAttribute("data-idx")) || 0;
     if (lg.mode === "swim" && lg.reps.length > 1) { lg.reps.splice(dIdx, 1); lg.activeIdx = Math.min(lg.activeIdx, lg.reps.length - 1); }
-    else { var dx = getAct(lg); if (dx && dx.sets.length > 1) { dx.sets.splice(dIdx, 1); dx.activeSetIdx = Math.min(dx.activeSetIdx, dx.sets.length - 1); } }
+    else { var dx = getAct(lg); if (dx && dx.sets.length > 1) { dx.sets.splice(dIdx, 1); dx.activeSetIdx = Math.min(dx.activeSetIdx, dx.sets.length - 1); if (Core.syncWeightedCounts) Core.syncWeightedCounts(lg); } }
     saveDraft(); syncLoggerDom(false); return;
   }
   if (la === "set-swim-step") { lg.stepTenths = Number(btn.getAttribute("data-step")) || 1; saveDraft(); syncLoggerDom(false); return; }
   if (la === "set-wt-step") { var wx = getAct(lg); if (wx) wx.weightStepLb = Number(btn.getAttribute("data-step")) || 0.5; saveDraft(); syncLoggerDom(false); return; }
-  if (la === "step-split" && lg.mode === "swim") {
-    lg.reps[lg.activeIdx].splitTenths = Math.max(10, lg.reps[lg.activeIdx].splitTenths + dir * lg.stepTenths);
-  } else if (la === "step-strokes" && lg.mode === "swim") {
-    var rs = lg.reps[lg.activeIdx];
-    rs.strokes = Core.stepStrokeValue(rs.strokes, dir, lg.defaultStrokeSeed || 10);
-  } else if (la === "step-rep-hr" && lg.mode === "swim") {
-    var rh = lg.reps[lg.activeIdx];
-    rh.hr = rh.hr <= 0 ? (dir > 0 ? 145 : 0) : Math.max(0, Math.min(220, rh.hr + dir));
-  } else if (la === "step-udk" && lg.mode === "swim") {
-    var ru = lg.reps[lg.activeIdx];
-    ru.udk = ru.udk <= 0 ? (dir > 0 ? 6 : 0) : Math.max(0, Math.min(30, ru.udk + dir));
-  } else if (la === "step-hr") {
-    lg.hr = lg.hr <= 0 ? (dir > 0 ? 145 : 0) : Math.max(0, Math.min(220, lg.hr + dir));
-  } else if (la === "clear-hr") {
-    lg.hr = 0;
-  } else if (la === "step-rpe") {
-    lg.rpe = Math.min(10, Math.max(1, Math.round((lg.rpe + dir * 0.5) * 10) / 10));
-  } else if (la === "step-reps") {
-    var rxEx = getAct(lg);
-    if (rxEx) rxEx.sets[rxEx.activeSetIdx].reps = Math.max(1, rxEx.sets[rxEx.activeSetIdx].reps + dir * (rxEx.repStep || 1));
-  } else if (la === "step-load") {
+  if (la === "step-split" && lg.mode === "swim") lg.reps[lg.activeIdx].splitTenths = Math.max(10, lg.reps[lg.activeIdx].splitTenths + dir * lg.stepTenths);
+  else if (la === "step-strokes" && lg.mode === "swim") lg.reps[lg.activeIdx].strokes = Core.stepStrokeValue(lg.reps[lg.activeIdx].strokes, dir, lg.defaultStrokeSeed || 10);
+  else if (la === "step-rep-hr" && lg.mode === "swim") { var rh = lg.reps[lg.activeIdx]; rh.hr = rh.hr <= 0 ? (dir > 0 ? 145 : 0) : Math.max(0, Math.min(220, rh.hr + dir)); }
+  else if (la === "step-udk" && lg.mode === "swim") { var ru = lg.reps[lg.activeIdx]; ru.udk = ru.udk <= 0 ? (dir > 0 ? 6 : 0) : Math.max(0, Math.min(30, ru.udk + dir)); }
+  else if (la === "step-hr") lg.hr = lg.hr <= 0 ? (dir > 0 ? 145 : 0) : Math.max(0, Math.min(220, lg.hr + dir));
+  else if (la === "clear-hr") lg.hr = 0;
+  else if (la === "step-rpe") lg.rpe = Math.min(10, Math.max(1, Math.round((lg.rpe + dir * 0.5) * 10) / 10));
+  else if (la === "step-reps") { var rxEx = getAct(lg); if (rxEx) rxEx.sets[rxEx.activeSetIdx].reps = Math.max(1, rxEx.sets[rxEx.activeSetIdx].reps + dir * (rxEx.repStep || 1)); }
+  else if (la === "step-load") {
     var lxEx = getAct(lg);
-    if (lxEx) lxEx.sets[lxEx.activeSetIdx].weightLb = Math.max(0, Math.round((lxEx.sets[lxEx.activeSetIdx].weightLb + dir * lxEx.weightStepLb) * 100) / 100);
-  } else if (la === "step-dur") {
-    lg.durationMin = Math.max(5, lg.durationMin + dir);
-  } else if (la === "step-watts") {
-    lg.watts = Math.max(0, (lg.watts || 150) + dir);
-  }
+    if (lxEx) {
+      var curW = Number(lxEx.sets[lxEx.activeSetIdx].weightLb || 0), nxtW = Math.max(0, Math.round((curW + dir * lxEx.weightStepLb) * 100) / 100);
+      if (Core.applySubItemLoad) Core.applySubItemLoad(lg, lxEx, nxtW); else lxEx.sets[lxEx.activeSetIdx].weightLb = nxtW;
+    }
+  } else if (la === "step-dur") lg.durationMin = Math.max(5, lg.durationMin + dir);
+  else if (la === "step-watts") lg.watts = Math.max(0, (lg.watts || 150) + dir);
   saveDraft(); syncLoggerDom(false);
 }
 
@@ -400,10 +372,20 @@ function handleLoggerInputChange(target) {
     return;
   }
   if (target.id === "swp-direct-load") {
-    var lx = Core.getActiveSubItem(lg), w = parseFloat(target.value);
+    var lx = Core.getActiveSubItem(lg), rawLoad = String(target.value || "").trim();
+    var isBwTxt = rawLoad === "" || /^bw$/i.test(rawLoad);
+    var w = isBwTxt ? 0 : parseFloat(rawLoad);
     if (lx && !isNaN(w) && w >= 0) {
       var nw = Math.round(w * 100) / 100;
-      if (nw !== lx.sets[lx.activeSetIdx].weightLb) { markDirty(); lx.sets[lx.activeSetIdx].weightLb = nw; saveDraft(); syncLoggerDom(false); }
+      markDirty();
+      if (Core.applySubItemLoad) Core.applySubItemLoad(lg, lx, nw); else lx.sets[lx.activeSetIdx].weightLb = nw;
+      saveDraft(); syncLoggerDom(false);
+    }
+  } else if (target.id === "swp-direct-reps") {
+    var rx = Core.getActiveSubItem(lg), rv = parseInt(String(target.value || "").trim(), 10);
+    if (rx && !isNaN(rv) && rv >= 1) {
+      var nrv = Math.min(600, rv);
+      if (nrv !== rx.sets[rx.activeSetIdx].reps) { markDirty(); rx.sets[rx.activeSetIdx].reps = nrv; saveDraft(); syncLoggerDom(false); }
     }
   } else if (target.id === "swp-direct-watts" && lg.mode === "aerobic") {
     var wt = parseInt(target.value, 10), nwt = (!isNaN(wt) && wt > 0) ? wt : 0;
@@ -412,9 +394,9 @@ function handleLoggerInputChange(target) {
 }
 
 Object.assign(Core, {
-  markDirty: markDirty, saveDraft: saveDraft,
-  serializeLoggerBundle: serializeLoggerBundle, serializeLoggerNotes: serializeLoggerNotes,
-  syncLoggerDom: syncLoggerDom, openLogger: openLogger, closeLogger: closeLogger,
-  cloneNextSet: cloneNextSet, handleLoggerAction: handleLoggerAction, handleLoggerInputChange: handleLoggerInputChange
+  markDirty: markDirty, saveDraft: saveDraft, serializeLoggerBundle: serializeLoggerBundle,
+  serializeLoggerNotes: serializeLoggerNotes, syncLoggerDom: syncLoggerDom, openLogger: openLogger,
+  closeLogger: closeLogger, cloneNextSet: cloneNextSet, handleLoggerAction: handleLoggerAction,
+  handleLoggerInputChange: handleLoggerInputChange
 });
 })(typeof window !== "undefined" ? window : globalThis);

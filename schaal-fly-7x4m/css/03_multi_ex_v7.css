@@ -1,4 +1,4 @@
-/* Schaal 2027 Workout Cockpit PWA - v7 Explicit Target Banner & Segregated Exercise Tabs */
+/* Schaal 2027 Workout Cockpit PWA - v10 Mobility Checklist, Target Banner & Segregated Exercise Tabs */
 .swp-focus-banner {
   background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(22,34,60,0.95)) !important;
   border: 1.5px solid #38bdf8 !important;
@@ -10,6 +10,9 @@
 .swp-focus-top {
   display: flex !important; align-items: center !important; justify-content: space-between !important;
   gap: 8px !important; flex-wrap: wrap !important; margin-bottom: 3px !important;
+}
+.swp-focus-actions {
+  display: inline-flex !important; align-items: center !important; gap: 6px !important; flex-wrap: wrap !important;
 }
 .swp-focus-kicker {
   font-size: 10.2px !important; font-weight: 800 !important; letter-spacing: 0.07em !important;
@@ -33,30 +36,34 @@
 }
 .swp-prep-item {
   display: flex !important; align-items: center !important; justify-content: space-between !important;
-  gap: 6px !important; padding: 5px 0 !important; border-top: 1px solid rgba(36,54,92,0.55) !important;
+  gap: 8px !important; padding: 7px 0 !important; border-top: 1px solid rgba(36,54,92,0.55) !important;
 }
-.swp-prep-item:first-of-type { border-top: none !important; padding-top: 2px !important; }
+.swp-prep-item:first-of-type { border-top: none !important; padding-top: 3px !important; }
 .swp-prep-toggle {
-  flex: 1 1 auto !important; min-width: 0 !important; display: flex !important; align-items: center !important;
-  flex-wrap: wrap !important; gap: 6px 8px !important; background: transparent !important; border: none !important;
-  padding: 4px 2px !important; text-align: left !important; color: #e6eefc !important; cursor: pointer !important;
+  flex: 1 1 auto !important; min-width: 0 !important; display: flex !important; align-items: flex-start !important;
+  gap: 9px !important; background: transparent !important; border: none !important;
+  padding: 2px 2px !important; text-align: left !important; color: #e6eefc !important; cursor: pointer !important;
 }
 .swp-prep-check {
-  width: 22px !important; height: 22px !important; flex: 0 0 22px !important; border-radius: 6px !important;
-  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  width: 23px !important; height: 23px !important; flex: 0 0 23px !important; border-radius: 6px !important;
+  margin-top: 1px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
   font-size: 12.5px !important; font-weight: 800 !important;
   background: rgba(34,197,94,0.2) !important; color: #86efac !important; border: 1px solid rgba(34,197,94,0.55) !important;
+}
+.swp-prep-body {
+  display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important;
 }
 .swp-prep-item.skipped .swp-prep-check {
   background: rgba(100,116,139,0.2) !important; color: #94a3b8 !important; border-color: rgba(100,116,139,0.45) !important;
 }
 .swp-prep-item.skipped .swp-prep-name { text-decoration: line-through !important; color: #94a3b8 !important; }
-.swp-prep-name { font-size: 13px !important; font-weight: 700 !important; color: #f8fafc !important; }
-.swp-prep-rx { font-size: 11.4px !important; color: #94a9c9 !important; margin-left: auto !important; }
+.swp-prep-name { font-size: 13.2px !important; font-weight: 700 !important; line-height: 1.26 !important; color: #f8fafc !important; }
+.swp-prep-rx { font-size: 11.4px !important; line-height: 1.3 !important; color: #94a9c9 !important; }
+.swp-prep-custom { color: #38bdf8 !important; font-weight: 700 !important; }
 .swp-prep-expand {
-  flex: 0 0 auto !important; padding: 4px 8px !important; border-radius: 7px !important;
+  flex: 0 0 auto !important; padding: 6px 9px !important; border-radius: 7px !important;
   background: #16223c !important; border: 1px solid #2d4473 !important; color: #bae6fd !important;
-  font-size: 11px !important; font-weight: 700 !important; cursor: pointer !important;
+  font-size: 11px !important; font-weight: 700 !important; white-space: nowrap !important; cursor: pointer !important;
 }
 .swp-ex-tabs {
   display: grid !important; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)) !important;
@@ -80,6 +87,12 @@
   font-size: 9.5px !important; font-weight: 800 !important; padding: 1px 6px !important;
   border-radius: 999px !important; background: rgba(245,158,11,0.2) !important; color: #fcd34d !important;
 }
+.swp-ex-tab-badge.bw {
+  background: rgba(45,212,191,0.16) !important; color: #5eead4 !important;
+}
+.swp-ex-tab-badge.skip {
+  background: rgba(100,116,139,0.26) !important; color: #cbd5e1 !important;
+}
 .swp-ex-tab-title { font-size: 13px !important; font-weight: 800 !important; color: #ffffff !important; line-height: 1.25 !important; }
 .swp-ex-tab-meta { font-size: 11.2px !important; color: #94a9c9 !important; }
 .swp-ex-skip-pill {
@@ -88,6 +101,9 @@
   border: 1px solid #475569 !important; cursor: pointer !important;
 }
 .swp-ex-skip-pill.active { background: rgba(245,158,11,0.22) !important; color: #fde68a !important; border-color: #f59e0b !important; }
+.swp-reset-bw-chip {
+  border-color: rgba(45,212,191,0.5) !important; color: #99f6e4 !important;
+}
 .swp-skipped-note {
   padding: 12px !important; border-radius: 10px !important; background: rgba(100,116,139,0.16) !important;
   border: 1px dashed #475569 !important; font-size: 13px !important; color: #cbd5e1 !important; margin-bottom: 8px !important;
@@ -98,7 +114,7 @@
   color: #bae6fd !important; font-size: 13.2px !important; font-weight: 800 !important; cursor: pointer !important;
 }
 
-/* === SWP v8 Auto-Growing Rep List, Per-Rep Swim Card, Sticky Save Footer & Sync Alert === */
+/* === Auto-Growing Rep List, Per-Rep Swim Card, Sticky Save Footer & Sync Alert === */
 .swp-set-list, .swp-set-list-expanded {
   max-height: none !important;
   height: auto !important;
@@ -137,7 +153,7 @@
   background: rgba(34, 197, 94, 0.14) !important; border-color: rgba(74, 222, 128, 0.5) !important; color: #bbf7d0 !important;
 }
 
-/* Sticky Save-to-Sheet footer inside #set-logger-drawer so Save is ALWAYS visible */
+/* Sticky Save-to-Sheet footer inside #set-logger-drawer so Save stays visible */
 #set-logger-drawer:not(.hidden):not([hidden]) {
   padding-bottom: 0 !important;
 }

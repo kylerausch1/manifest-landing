@@ -1,7 +1,7 @@
-/* Schaal 2027 Workout Cockpit PWA - Offline-First App-Shell Service Worker v2 */
+/* Schaal 2027 Workout Cockpit PWA - Offline-First App-Shell Service Worker v8 */
 'use strict';
 
-var CACHE_VERSION = 'schaal-2027-pwa-v7';
+var CACHE_VERSION = 'schaal-2027-pwa-v8';
 var APP_SHELL_CACHE = CACHE_VERSION;
 
 var PRECACHE_ASSETS = [
@@ -16,6 +16,7 @@ var PRECACHE_ASSETS = [
   './js/04_calendar_and_session_nav.js',
   './js/05_modals_and_sync_ui.js',
   './js/06_app_data_and_views.js',
+  './js/07a_sync_engine.js',
   './js/07_app_modals_and_boot.js',
   './js/07c_subexercise_engine.js',
   './js/07d_multi_ex_view.js',

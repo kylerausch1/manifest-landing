@@ -87,18 +87,22 @@ function promoteDraftAndApplyStatus(sid, newSt) {
   if (!hit) return;
   if (newSt !== "complete") { Core.applyStatus(sid, newSt, undefined, true); return; }
   var el = hit.element;
-  if (el.draftState && Core.serializeDraftStateToNotes) {
-    var note = Core.serializeDraftStateToNotes(el.draftState);
+  if (el.draftState && el.draftState.isDirty === true && Core.serializeDraftBundle) {
+    var bnd = Core.serializeDraftBundle(el.draftState);
     el.draftState = null;
-    Core.applyStatus(sid, "complete", note, true);
+    Core.applyStatus(sid, "complete", bnd.actualNotes, true, bnd.pwaStateJson);
     return;
   }
   var cfg = root.SchaalConfigAndIDB;
-  if (!el.actualNotes && cfg && typeof cfg.getExerciseDraft === "function" && Core.serializeDraftStateToNotes) {
+  if (!el.actualNotes && cfg && typeof cfg.getExerciseDraft === "function" && Core.serializeDraftBundle) {
     Promise.resolve(cfg.getExerciseDraft(sid)).then(function (r) {
       var dr = r && (r.draft || r);
-      var note2 = dr ? Core.serializeDraftStateToNotes(dr) : undefined;
-      Core.applyStatus(sid, "complete", note2 || undefined, true);
+      if (dr && dr.isDirty === true) {
+        var bnd2 = Core.serializeDraftBundle(dr);
+        Core.applyStatus(sid, "complete", bnd2.actualNotes, true, bnd2.pwaStateJson);
+      } else {
+        Core.applyStatus(sid, "complete", undefined, true);
+      }
     }).catch(function () { Core.applyStatus(sid, "complete", undefined, true); });
     return;
   }
@@ -151,22 +155,22 @@ function bindEvents() {
   on("btn-drawer-close", "click", Core.closeLogger);
   on("set-logger-backdrop", "click", Core.closeLogger);
   on("btn-sets-plus", "click", Core.cloneNextSet);
-  on("input-logger-notes", "input", Core.saveDraft);
+  on("input-logger-notes", "input", function () { if (STATE.activeLogger) { Core.markDirty(); Core.saveDraft(); } });
   on("btn-logger-save", "click", function () {
     var lg = STATE.activeLogger; if (!lg) return;
     var activeInput = document.activeElement;
     if (activeInput && /^swp-direct-/.test(activeInput.id || "")) Core.handleLoggerInputChange(activeInput);
-    var noteStr = Core.serializeLoggerNotes(lg), sid = lg.sessionId;
+    var bnd = Core.serializeLoggerBundle(lg), sid = lg.sessionId;
     var hit = Core.findEl(sid); if (hit) hit.element.draftState = null;
     STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop");
-    Core.applyStatus(sid, "complete", noteStr, true);
+    Core.applyStatus(sid, "complete", bnd.actualNotes, true, bnd.pwaStateJson);
   });
   on("btn-logger-skip", "click", function () {
     var lg = STATE.activeLogger; if (!lg) return;
     var ni = byId("input-logger-notes"), nv = ni ? ni.value.trim() : "", sid = lg.sessionId;
     var hit = Core.findEl(sid); if (hit) hit.element.draftState = null;
     STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop");
-    Core.applyStatus(sid, "skipped", nv ? "Skipped: " + nv : "Skipped", true);
+    Core.applyStatus(sid, "skipped", nv ? "Skipped: " + nv : "Skipped", true, "");
   });
   document.addEventListener("change", function (ev) { if (ev && ev.target) Core.handleLoggerInputChange(ev.target); });
   document.addEventListener("input", function (ev) {
@@ -175,6 +179,7 @@ function bindEvents() {
       var lg = STATE.activeLogger;
       if (lg.mode === "swim" && lg.reps && lg.reps[lg.activeIdx]) {
         var r = lg.reps[lg.activeIdx];
+        Core.markDirty();
         if (t.id === "swp-direct-strokes") r.strokes = Core.cleanStrokeStr(t.value);
         else if (t.id === "swp-direct-hr") { var hv = parseInt(t.value, 10); r.hr = (!isNaN(hv) && hv > 0) ? Math.min(220, hv) : 0; }
         else if (t.id === "swp-direct-udk") { var uv = parseInt(t.value, 10); r.udk = (!isNaN(uv) && uv > 0) ? Math.min(35, uv) : 0; }
@@ -204,7 +209,7 @@ function bindEvents() {
     else if (act === "jump-week") { STATE.weekMondayIso = ae.getAttribute("data-monday") || STATE.weekMondayIso; Core.renderWeekCalendar(); }
     else if (act === "open-session") Core.openSessionDetail(ae.getAttribute("data-session-key"));
     else if (act === "set-filter") { STATE.detailFilter = ae.getAttribute("data-filter") || "all"; Core.renderSessionDetail(); }
-    else if (act === "undo-last" && STATE.undoEntry) { var u = STATE.undoEntry; STATE.undoEntry = null; Core.applyStatus(u.sessionId, u.prevStatus, u.prevNotes, false); }
+    else if (act === "undo-last" && STATE.undoEntry) { var u = STATE.undoEntry; STATE.undoEntry = null; Core.applyStatus(u.sessionId, u.prevStatus, u.prevNotes, false, u.prevStateJson); }
     else if (act === "open-logger") Core.openLogger(ae.getAttribute("data-session-id"));
     else if (act === "open-clarify") openClarify(ae.getAttribute("data-session-id"));
     else if (act === "quick-status") promoteDraftAndApplyStatus(ae.getAttribute("data-session-id"), ae.getAttribute("data-status"));

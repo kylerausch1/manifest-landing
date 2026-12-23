@@ -36,7 +36,7 @@ function detectLoggerMode(session, el) {
   var sk = (session && session.modalityKey) || "";
   if (/\b\d+(?:\.\d+)?\s*(?:lbs?|#)\b/i.test(txt) && !/\bstr\/25|per\s+\d+\s*[ym]\b/i.test(txt)) return "strength";
   if (sk === "swim" || /\b(?:\d+\s*[x\u00d7]\s*\d+\s*(?:y|yd|yds|m)\b|per\s+\d+\s*(?:y|m)\b|str\/25|udk\b|aquatic|swim-?down|broken-?\d+\s*fly)\b/i.test(txt)) return "swim";
-  if (sk === "aerobic" || /\b(?:peloton|watt|cadence|zone\s*2|z2\b|erg\b)\b/i.test(txt)) return "aerobic";
+  if (sk === "aerobic" || /\b(?:peloton|watt|cadence|zone\s*2|z2\b|erg\b|walk|jog)\b/i.test(txt)) return "aerobic";
   if (sk === "mobility" || /\b(?:pancake|stretch|mobility|hold\b|per\s+side)\b/i.test(txt)) return "mobility";
   return "strength";
 }
@@ -175,10 +175,9 @@ function normalizeSwimReps(rawReps, fallbackHr, legacyCountUnit) {
 function summarizeLoggerState(lg) {
   if (!lg) return "";
   if (lg.mode === "swim" && Array.isArray(lg.reps)) {
-    var u = lg.strokeUnit || "str/25y";
     return normalizeSwimReps(lg.reps, lg.hr, lg.countUnit).map(function (r, i) {
       var t = [fmtTenths(r.splitTenths)];
-      if (r.strokes) t.push(r.strokes + " " + u);
+      if (r.strokes) t.push(r.strokes + " str");
       if (r.hr > 0) t.push(r.hr + " bpm");
       if (r.udk > 0) t.push(r.udk + " UDK");
       return "#" + (i + 1) + " " + t.join(", ");
@@ -188,49 +187,133 @@ function summarizeLoggerState(lg) {
   return Core.summarizeSubExercisesDraft ? Core.summarizeSubExercisesDraft(lg) : "";
 }
 
-function serializeStateCore(lg, explicitNote) {
-  var userNote = explicitNote !== undefined ? explicitNote : (lg.notes || "");
-  var tagObj = Object.assign({ v: 4, userNote: userNote }, lg);
-  if (lg.mode === "swim") {
-    var parts = [], u = lg.strokeUnit || "str/25y", reps = normalizeSwimReps(lg.reps, lg.hr, lg.countUnit);
-    var rs = reps.map(function (r, i) {
-      var lbl = (reps.length === 1 && lg.plannedReps > 1) ? ("Avg (" + lg.plannedReps + "x" + lg.distLabel + "): ") : ("#" + (i + 1) + " (" + lg.distLabel + "): ");
-      var ex = [];
-      if (r.strokes) ex.push(r.strokes + " " + u);
-      if (r.hr > 0) ex.push("HR " + r.hr + " bpm");
-      if (r.udk > 0) ex.push(r.udk + " UDK");
-      return lbl + fmtTenths(r.splitTenths) + (ex.length ? (" (" + ex.join(", ") + ")") : "");
+function buildTrimmedPwaStateJson(lg, userNote) {
+  if (!lg || typeof lg !== "object") return "";
+  var clean = { v: 5, mode: lg.mode || "swim" };
+  if (lg.rpe !== undefined) clean.rpe = lg.rpe;
+  if (userNote) clean.userNote = userNote;
+  if (clean.mode === "swim") {
+    var reps = normalizeSwimReps(lg.reps, lg.hr, lg.countUnit);
+    clean.reps = reps.map(function (r) {
+      var cr = { splitTenths: r.splitTenths };
+      if (r.strokes) cr.strokes = r.strokes;
+      if (r.hr > 0) cr.hr = r.hr;
+      if (r.udk > 0) cr.udk = r.udk;
+      return cr;
     });
-    parts.push(rs.join("; "));
-    if (reps.length > 1) {
-      var sumT = 0, sumHr = 0, nHr = 0;
-      for (var i = 0; i < reps.length; i++) { sumT += reps[i].splitTenths; if (reps[i].hr > 0) { sumHr += reps[i].hr; nHr++; } }
-      var av = ["Avg " + fmtTenths(Math.round(sumT / reps.length))];
-      if (nHr > 0) av.push("Avg HR " + Math.round(sumHr / nHr) + " bpm");
-      parts.push(av.join(", "));
-    }
-    if (lg.rpe) parts.push("RPE " + lg.rpe);
-    if (userNote) parts.push(userNote);
-    tagObj.reps = reps;
-    return Core.sanitizeNote(parts.join(" | ") + " [pwa:" + JSON.stringify(tagObj) + "]");
+  } else if (clean.mode === "aerobic") {
+    clean.durationMin = lg.durationMin;
+    if (lg.watts > 0) clean.watts = lg.watts;
+    if (lg.hr > 0) clean.hr = lg.hr;
+  } else if (Array.isArray(lg.subItems)) {
+    clean.activeExIdx = lg.activeExIdx || 0;
+    clean.subItems = lg.subItems.map(function (it) {
+      var ci = { label: it.label || "", status: it.status || "complete", isWeighted: Boolean(it.isWeighted) };
+      if (it.code) ci.code = it.code;
+      if (it.weightStepLb) ci.weightStepLb = it.weightStepLb;
+      if (it.expandedLog) ci.expandedLog = true;
+      if (Array.isArray(it.sets)) ci.sets = it.sets;
+      return ci;
+    });
   }
-  if (lg.mode === "aerobic") {
-    var ap = [lg.durationMin + " min"];
-    if (lg.watts > 0) ap.push(lg.watts + " W");
-    if (lg.hr > 0) ap.push("HR " + lg.hr + " bpm");
+  return JSON.stringify(clean);
+}
+
+function formatCompactSwimText(lg, reps, userNote) {
+  var u = lg.strokeUnit || "str/25y", n = reps.length;
+  if (!n) return "Completed" + (lg.rpe ? (" | RPE " + lg.rpe) : "") + (userNote ? (" | Note: " + userNote) : "");
+
+  if (n === 1 && (lg.plannedReps || 1) > 1) {
+    var r0 = reps[0], ex0 = [];
+    if (r0.strokes) ex0.push(r0.strokes + " " + u);
+    if (r0.hr > 0) ex0.push("Avg HR " + r0.hr + " bpm");
+    if (r0.udk > 0) ex0.push(r0.udk + " UDK");
+    var s0 = "Completed " + lg.plannedReps + " x " + lg.distLabel + ": Avg " + fmtTenths(r0.splitTenths) + (ex0.length ? (" (" + ex0.join(", ") + ")") : "");
+    if (lg.rpe) s0 += " | RPE " + lg.rpe;
+    if (userNote) s0 += (/^note:/i.test(userNote) ? (" | " + userNote) : (" | Note: " + userNote));
+    return s0;
+  }
+
+  var st0 = reps[0].strokes, udk0 = reps[0].udk, hr0 = reps[0].hr;
+  var sameSt = Boolean(st0), sameUdk = udk0 > 0, anySt = false, anyUdk = false, anyHr = false, sameHr = hr0 > 0;
+  var sumT = 0, sumHr = 0, nHr = 0;
+  for (var i = 0; i < n; i++) {
+    var ri = reps[i];
+    sumT += ri.splitTenths;
+    if (ri.strokes) anySt = true;
+    if (ri.strokes !== st0) sameSt = false;
+    if (ri.udk > 0) anyUdk = true;
+    if (ri.udk !== udk0) sameUdk = false;
+    if (ri.hr > 0) { anyHr = true; sumHr += ri.hr; nHr++; }
+    if (ri.hr !== hr0) sameHr = false;
+  }
+  if (n === 1) { sameSt = false; sameUdk = false; sameHr = false; }
+
+  var hdrShared = [];
+  if (sameSt) hdrShared.push("all " + st0 + " " + u);
+  if (sameUdk) hdrShared.push("all " + udk0 + " UDK");
+  if (sameHr) hdrShared.push("all " + hr0 + " bpm");
+  var prefix = "Completed " + n + " x " + (lg.distLabel || "rep") + (hdrShared.length ? (" (" + hdrShared.join(", ") + ")") : "") + ": ";
+
+  var hasPerRepParen = (anySt && !sameSt) || (anyUdk && !sameUdk) || (anyHr && !sameHr);
+  var repBody = "";
+  if (!hasPerRepParen) {
+    var allSubMin = reps.every(function (r) { return r.splitTenths < 600; });
+    repBody = reps.map(function (r, idx) {
+      var fs = fmtTenths(r.splitTenths);
+      return (allSubMin && n > 1 && idx < n - 1) ? fs.replace(/s$/, "") : fs;
+    }).join(", ");
+  } else {
+    repBody = reps.map(function (r, idx) {
+      var p = [];
+      if (r.strokes && !sameSt) p.push(r.strokes + " str");
+      if (r.hr > 0 && !sameHr) p.push(r.hr + " bpm");
+      if (r.udk > 0 && !sameUdk) p.push(r.udk + " UDK");
+      var tag = n > 1 ? ("#" + (idx + 1) + " ") : "";
+      return tag + fmtTenths(r.splitTenths) + (p.length ? (" (" + p.join(", ") + ")") : "");
+    }).join(", ");
+  }
+
+  var rollups = [];
+  if (n > 1) rollups.push("Avg " + fmtTenths(Math.round(sumT / n)));
+  if (nHr > 1 && !sameHr) rollups.push("Avg HR " + Math.round(sumHr / nHr) + " bpm");
+  if (lg.rpe) rollups.push("RPE " + lg.rpe);
+
+  var out = prefix + repBody + (rollups.length ? (" | " + rollups.join(", ")) : "");
+  if (userNote) out += (/^note:/i.test(userNote) ? (" | " + userNote) : (" | Note: " + userNote));
+  return out;
+}
+
+function serializeStateBundle(lg, explicitNote) {
+  var userNote = String(explicitNote !== undefined ? explicitNote : (lg && lg.notes || "")).trim();
+  var stateJson = buildTrimmedPwaStateJson(lg, userNote);
+  var human = "";
+  if (lg.mode === "swim") {
+    var reps = normalizeSwimReps(lg.reps, lg.hr, lg.countUnit);
+    human = formatCompactSwimText(lg, reps, userNote);
+  } else if (lg.mode === "aerobic") {
+    var ap = ["Completed " + lg.durationMin + " min"];
+    if (lg.watts > 0) ap.push("Avg " + lg.watts + " W");
+    if (lg.hr > 0) ap.push("Avg HR " + lg.hr + " bpm");
     if (lg.rpe) ap.push("RPE " + lg.rpe);
-    if (userNote) ap.push(userNote);
-    return Core.sanitizeNote(ap.join(" | ") + " [pwa:" + JSON.stringify(tagObj) + "]");
+    human = ap.join(", ") + (userNote ? (" | Note: " + userNote) : "");
+  } else {
+    human = Core.serializeSubExercisesNote ? Core.serializeSubExercisesNote(lg, userNote) : (userNote || "Completed");
   }
-  var summary = Core.serializeSubExercisesNote ? Core.serializeSubExercisesNote(lg, userNote) : (userNote || "Completed");
-  return Core.sanitizeNote(summary + " [pwa:" + JSON.stringify(tagObj) + "]");
+  return { actualNotes: Core.sanitizeNote(human), pwaStateJson: stateJson };
+}
+
+function serializeStateCore(lg, explicitNote) {
+  return serializeStateBundle(lg, explicitNote).actualNotes;
 }
 
 Object.assign(Core, {
   parseTimeTenths: parseTimeTenths, fmtTenths: fmtTenths, detectLoggerMode: detectLoggerMode,
   parseSwimSpec: parseSwimSpec, parseStrengthSpec: parseStrengthSpec, parseAerobicSpec: parseAerobicSpec,
   cleanStrokeStr: cleanStrokeStr, stepStrokeValue: stepStrokeValue, normalizeSwimReps: normalizeSwimReps,
-  summarizeLoggerState: summarizeLoggerState, serializeStateCore: serializeStateCore,
-  serializeDraftStateToNotes: function (dr) { return (dr && typeof dr === "object") ? serializeStateCore(dr, String(dr.notes || "").trim()) : ""; }
+  summarizeLoggerState: summarizeLoggerState, buildTrimmedPwaStateJson: buildTrimmedPwaStateJson,
+  formatCompactSwimText: formatCompactSwimText, serializeStateBundle: serializeStateBundle, serializeStateCore: serializeStateCore,
+  serializeDraftBundle: function (dr) { return (dr && typeof dr === "object") ? serializeStateBundle(dr, String(dr.notes || "").trim()) : { actualNotes: "", pwaStateJson: "" }; },
+  serializeDraftStateToNotes: function (dr) { return (dr && typeof dr === "object") ? serializeStateBundle(dr, String(dr.notes || "").trim()).actualNotes : ""; }
 });
 })(typeof window !== "undefined" ? window : globalThis);

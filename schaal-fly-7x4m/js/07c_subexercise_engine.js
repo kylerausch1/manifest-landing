@@ -192,8 +192,38 @@ function buildMultiExerciseState(session, el, baseRpe) {
   return { v: 3, subItems: parsed.items, weightedCount: parsed.weightedCount, unweightedCount: parsed.unweightedCount, activeExIdx: firstLogIdx, rpe: baseRpe || 7.5 };
 }
 
+function formatCompactItemSets(it) {
+  var sets = it.sets || [];
+  if (!sets.length) return "Completed";
+  var n = sets.length, r0 = sets[0].reps, w0 = Number(sets[0].weightLb || 0);
+  var sameR = true, sameW = true, anyW = it.isWeighted || w0 > 0;
+  for (var i = 0; i < n; i++) {
+    var wi = Number(sets[i].weightLb || 0);
+    if (wi > 0) anyW = true;
+    if (sets[i].reps !== r0) sameR = false;
+    if (wi !== w0) sameW = false;
+  }
+  var u = it.unitSuffix || "lb";
+  if (sameR && sameW) {
+    var amt = r0 + (it.isHold ? "s" : "");
+    if (anyW) return n + "x" + amt + " @ " + w0 + " " + u;
+    return n > 1 ? (n + "x" + (it.isHold ? (r0 + "s hold") : (r0 + " reps"))) : (it.isHold ? (r0 + "s hold") : (r0 + " reps"));
+  }
+  if (sameW) {
+    var rList = sets.map(function (s, idx) {
+      return (it.isHold && idx === n - 1) ? (s.reps + "s") : String(s.reps);
+    }).join(", ");
+    if (anyW) return rList + (it.isHold ? "" : " reps") + " @ " + w0 + " " + u;
+    return rList + (it.isHold ? " hold" : " reps");
+  }
+  return sets.map(function (s) {
+    return s.reps + (it.isHold ? "s" : "") + "@" + Number(s.weightLb || 0);
+  }).join(", ") + " " + u;
+}
+
 function serializeSubExercisesNote(lg, userNote) {
   var items = lg.subItems || [], segments = [], prepDone = [], prepSkip = [], hasWeighted = lg.weightedCount > 0;
+  var singleNamed = items.length === 1 && !items[0].code;
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
     if (hasWeighted && !it.isWeighted && !it.expandedLog) {
@@ -201,19 +231,15 @@ function serializeSubExercisesNote(lg, userNote) {
       continue;
     }
     if (it.status === "skipped") { segments.push(it.label + ": Skipped"); continue; }
-    var setStrs = (it.sets || []).map(function (s, idx) {
-      var amt = s.reps + " " + (it.repUnit || "reps");
-      var wt = it.isWeighted ? (" @ " + s.weightLb + " " + (it.unitSuffix || "lb")) : (s.weightLb > 0 ? (" @ " + s.weightLb + " lb") : "");
-      return "S" + (idx + 1) + " " + amt + wt;
-    });
-    segments.push(it.label + ": " + setStrs.join(", "));
+    var compact = formatCompactItemSets(it);
+    segments.push(singleNamed ? ("Completed " + compact) : (it.label + ": " + compact));
   }
   var out = [];
   if (prepDone.length) out.push("Prep Done (" + prepDone.join(", ") + ")");
   if (prepSkip.length) out.push("Prep Skipped (" + prepSkip.join(", ") + ")");
   if (segments.length) out.push(segments.join(" | "));
   if (lg.rpe) out.push("RPE " + lg.rpe);
-  if (userNote) out.push(userNote);
+  if (userNote) out.push(/^note:/i.test(userNote) ? userNote : ("Note: " + userNote));
   return out.join(" | ");
 }
 
@@ -223,8 +249,7 @@ function summarizeSubExercisesDraft(lg) {
     var it = items[i];
     if (lg.weightedCount > 0 && !it.isWeighted && !it.expandedLog) continue;
     if (it.status === "skipped") { parts.push(it.label + ": Skip"); continue; }
-    var last = (it.sets && it.sets[it.sets.length - 1]) || { reps: it.repsDefault, weightLb: it.weightDefaultLb };
-    parts.push(it.label + " (" + (it.sets ? it.sets.length : 1) + "\u00d7" + last.reps + (it.isWeighted ? "@" + last.weightLb + "lb" : "") + ")");
+    parts.push(it.label + " (" + formatCompactItemSets(it) + ")");
   }
   return parts.join(" \u2022 ");
 }
@@ -233,6 +258,7 @@ Object.assign(Core, {
   splitOutsideParens: splitOutsideParens,
   parseRowSubExercises: parseRowSubExercises,
   buildMultiExerciseState: buildMultiExerciseState,
+  formatCompactItemSets: formatCompactItemSets,
   serializeSubExercisesNote: serializeSubExercisesNote,
   summarizeSubExercisesDraft: summarizeSubExercisesDraft
 });

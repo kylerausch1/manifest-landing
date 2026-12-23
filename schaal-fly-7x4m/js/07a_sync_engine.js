@@ -243,6 +243,8 @@ function overlayPendingLocalWork() {
           hit.element.status = Core.normStatus(hit.element.rawStatus);
           var nt = pl.actuals != null ? pl.actuals : (pl.actualNotes != null ? pl.actualNotes : pl.actual_notes);
           if (nt !== undefined) hit.element.actualNotes = String(nt);
+          var stJ = pl.pwaStateJson != null ? pl.pwaStateJson : pl.pwa_state_json;
+          if (stJ !== undefined) hit.element.pwaStateJson = String(stJ || "");
           hit.session.status = Core.rollupStatus(hit.session.elements);
         }
       } else if (act === "LOG_SESSION_BATCH") {
@@ -259,6 +261,8 @@ function overlayPendingLocalWork() {
             h2.element.status = Core.normStatus(h2.element.rawStatus);
             var bNote = ov && (ov.actuals || ov.actualNotes || ov.actual_notes);
             if (bNote) h2.element.actualNotes = String(bNote);
+            var bSt = ov && (ov.pwaStateJson || ov.pwa_state_json);
+            if (bSt) h2.element.pwaStateJson = String(bSt);
             h2.session.status = Core.rollupStatus(h2.session.elements);
           }
         }
@@ -271,9 +275,15 @@ function overlayPendingLocalWork() {
       for (var d = 0; d < list.length; d++) {
         var dr = list[d] && (list[d].draft || list[d]);
         var dSid = (list[d] && (list[d].sessionId || list[d].session_id || list[d].id)) || (dr && dr.sessionId);
-        var dh = dSid ? Core.findEl(dSid) : null;
-        if (dh && dr && !dh.element.draftText && Core.summarizeLoggerState) {
+        if (!dSid || !dr) continue;
+        if (dr.isDirty !== true) {
+          if (typeof cfg.deleteExerciseDraft === "function") { try { cfg.deleteExerciseDraft(dSid); } catch (_e) {} }
+          continue;
+        }
+        var dh = Core.findEl(dSid);
+        if (dh && !dh.element.draftText && Core.summarizeLoggerState) {
           dh.element.draftText = Core.summarizeLoggerState(dr);
+          dh.element.draftState = dr;
         }
       }
     }).catch(function () {});
@@ -304,34 +314,45 @@ function queueMut(act, pl) {
   });
 }
 
-function applyStatus(sid, uiSt, notes, saveUndo) {
+function applyStatus(sid, uiSt, notes, saveUndo, pwaStateJson) {
   var hit = Core.findEl(sid); if (!hit) return Promise.resolve();
   var el = hit.element;
-  if (saveUndo !== false) STATE.undoEntry = { sessionId: el.sessionId, prevStatus: el.status, prevNotes: el.actualNotes };
+  if (saveUndo !== false) {
+    STATE.undoEntry = { sessionId: el.sessionId, prevStatus: el.status, prevNotes: el.actualNotes, prevStateJson: el.pwaStateJson || "" };
+  }
   el.status = Core.normStatus(uiSt); el.rawStatus = Core.toSheetStatus(el.status);
   if (notes !== undefined) el.actualNotes = sanitizeNote(notes);
-  el.draftText = "";
+  if (pwaStateJson !== undefined) el.pwaStateJson = String(pwaStateJson || "");
+  else if (el.status !== "complete") el.pwaStateJson = "";
+  el.draftText = ""; el.draftState = null;
   if (el.raw && typeof el.raw === "object") {
-    el.raw.status = el.rawStatus; el.raw.actual_notes = el.actualNotes; el.raw.actualNotes = el.actualNotes; el.raw.actuals = el.actualNotes;
+    el.raw.status = el.rawStatus;
+    el.raw.actual_notes = el.actualNotes; el.raw.actualNotes = el.actualNotes; el.raw.actuals = el.actualNotes;
+    el.raw.pwa_state_json = el.pwaStateJson || ""; el.raw.pwaStateJson = el.pwaStateJson || "";
   }
   hit.session.status = Core.rollupStatus(hit.session.elements); saveWbCache();
   var cfg = root.SchaalConfigAndIDB;
   if (cfg && typeof cfg.deleteExerciseDraft === "function") { try { cfg.deleteExerciseDraft(sid); } catch (_e) {} }
   var rawSessionKey = (hit.session.raw && (hit.session.raw.sessionKey || hit.session.raw.session_key)) || hit.session.sessionKey;
   if (STATE.activeSessionKey) Core.renderSessionDetail(); else Core.renderWeekCalendar();
-  return queueMut("LOG_BLOCK_ACTUAL", {
+  var mutFields = {
     session_id: el.sessionId, Session_ID: el.sessionId, sessionId: el.sessionId,
     sheet_name: hit.session.tabName, sheetName: hit.session.tabName, tab_name: hit.session.tabName, tabName: hit.session.tabName,
     session_key: rawSessionKey, sessionKey: rawSessionKey,
     status: el.rawStatus,
     actuals: el.actualNotes, loggedActuals: el.actualNotes,
     actual_notes: el.actualNotes, actualNotes: el.actualNotes, loggedNotes: el.actualNotes, notes: el.actualNotes
-  });
+  };
+  if (pwaStateJson !== undefined || el.status !== "complete") {
+    mutFields.pwa_state_json = el.pwaStateJson || "";
+    mutFields.pwaStateJson = el.pwaStateJson || "";
+  }
+  return queueMut("LOG_BLOCK_ACTUAL", mutFields);
 }
 
 function applyBatchStatus(uiSt) {
   var sess = Core.activeSession(); if (!sess) return Promise.resolve();
-  var sh = Core.toSheetStatus(uiSt), ids = [], blocks = [];
+  var sh = Core.toSheetStatus(uiSt), ids = [], blocks = [], promotedBlocks = [];
   var cfg = root.SchaalConfigAndIDB;
   var pDrafts = (uiSt === "complete" && cfg && typeof cfg.getExerciseDraft === "function")
     ? Promise.all(sess.elements.map(function (e) {
@@ -342,30 +363,43 @@ function applyBatchStatus(uiSt) {
   return pDrafts.then(function (draftResults) {
     for (var i = 0; i < sess.elements.length; i++) {
       var e = sess.elements[i];
-      var dr = e.draftState || (draftResults[i] && (draftResults[i].draft || draftResults[i])); e.draftState = null;
-      if (dr && Core.serializeDraftStateToNotes) {
-        e.actualNotes = sanitizeNote(Core.serializeDraftStateToNotes(dr));
-        if (cfg && typeof cfg.deleteExerciseDraft === "function") { try { cfg.deleteExerciseDraft(e.sessionId); } catch (_e) {} }
+      var dr = e.draftState || (draftResults[i] && (draftResults[i].draft || draftResults[i]));
+      e.draftState = null; e.draftText = "";
+      if (cfg && typeof cfg.deleteExerciseDraft === "function") { try { cfg.deleteExerciseDraft(e.sessionId); } catch (_e) {} }
+      var promoted = false;
+      if (uiSt === "complete" && dr && dr.isDirty === true && Core.serializeDraftBundle) {
+        var bnd = Core.serializeDraftBundle(dr);
+        e.actualNotes = sanitizeNote(bnd.actualNotes);
+        e.pwaStateJson = bnd.pwaStateJson || "";
+        promoted = true;
       }
-      e.draftText = "";
       e.status = Core.normStatus(uiSt); e.rawStatus = sh;
-      if (e.raw && typeof e.raw === "object") { e.raw.status = sh; if (e.actualNotes) { e.raw.actual_notes = e.actualNotes; e.raw.actuals = e.actualNotes; } }
+      if (e.raw && typeof e.raw === "object") {
+        e.raw.status = sh;
+        if (e.actualNotes) { e.raw.actual_notes = e.actualNotes; e.raw.actuals = e.actualNotes; }
+        if (e.pwaStateJson) { e.raw.pwa_state_json = e.pwaStateJson; e.raw.pwaStateJson = e.pwaStateJson; }
+      }
       ids.push(e.sessionId);
-      blocks.push({
+      var blkPayload = {
         session_id: e.sessionId, Session_ID: e.sessionId, sessionId: e.sessionId,
         sheetName: sess.tabName, sheet_name: sess.tabName, tab_name: sess.tabName,
         status: sh,
         actuals: e.actualNotes || "", loggedActuals: e.actualNotes || "",
         actual_notes: e.actualNotes || "", actualNotes: e.actualNotes || "",
-        preserve_notes: !e.actualNotes, preserveNotes: !e.actualNotes
-      });
+        preserve_notes: !promoted, preserveNotes: !promoted
+      };
+      if (promoted) {
+        blkPayload.pwa_state_json = e.pwaStateJson || "";
+        blkPayload.pwaStateJson = e.pwaStateJson || "";
+        promotedBlocks.push(blkPayload);
+      }
+      blocks.push(blkPayload);
     }
     sess.status = Core.rollupStatus(sess.elements); saveWbCache();
     var rawSk = (sess.raw && (sess.raw.sessionKey || sess.raw.session_key)) || sess.sessionKey;
     Core.renderSessionDetail();
-    var noteBlocks = blocks.filter(function (b) { return Boolean(b.actuals); });
     var pNotes = Promise.resolve();
-    noteBlocks.forEach(function (nb) {
+    promotedBlocks.forEach(function (nb) {
       pNotes = pNotes.then(function () { return queueMut("LOG_BLOCK_ACTUAL", nb); });
     });
     return pNotes.then(function () {

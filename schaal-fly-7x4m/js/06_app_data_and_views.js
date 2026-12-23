@@ -108,7 +108,7 @@ h = h || {};
 if (Array.isArray(r)) {
 var c0 = String(r[0] == null ? "" : r[0]).trim();
 if (r.length < 5 || !c0 || c0 === "Session_ID" || typeof r[0] === "object") return null;
-r = { session_id: c0, day_date: r[1], time_window: r[2], modality_focus: r[3], block_exercise: r[4], detailed_prescription: r[5]||"", calibrated_target: r[6]||"", purpose_rationale: r[7]||"", status: r[8]||"Scheduled", actual_notes: r[9]||"" };
+r = { session_id: c0, day_date: r[1], time_window: r[2], modality_focus: r[3], block_exercise: r[4], detailed_prescription: r[5]||"", calibrated_target: r[6]||"", purpose_rationale: r[7]||"", status: r[8]||"Scheduled", actual_notes: r[9]||"", pwa_state_json: r[10]||"" };
 }
 if (typeof r !== "object") return null;
 var sid = pickStr(r, SID_K) || ("EL-" + (idx + 1));
@@ -119,7 +119,7 @@ sessionId: sid, sessionKeyRef: pickStr(r, SKY_K) || h.sk || "", tabName: pickStr
 dateIso: parseIso(pickStr(r, DAT_K) || h.dt || ""), timeWindow: pickStr(r, TMW_K) || h.tw || "",
 modalityFocus: pickStr(r, MOD_K) || h.mod || "", blockName: pickStr(r, BLK_K) || ("Block " + (idx + 1)),
 prescription: pickStr(r, PRC_K), calibratedTarget: pickStr(r, TRG_K), rationale: pickStr(r, RAT_K),
-rawStatus: rs, status: normStatus(rs), actualNotes: pickStr(r, NTE_K), raw: r
+rawStatus: rs, status: normStatus(rs), actualNotes: pickStr(r, NTE_K), pwaStateJson: pickStr(r, ["pwaStateJson","pwa_state_json","PWA_State_JSON","colK","K"]), raw: r
 };
 }
 function asList(val) {

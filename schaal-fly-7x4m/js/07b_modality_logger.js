@@ -20,20 +20,32 @@ function hideLegacySteppers() {
   });
 }
 
+function markDirty() {
+  if (STATE.activeLogger) STATE.activeLogger.isDirty = true;
+}
+
 function saveDraft() {
-  var lg = STATE.activeLogger; if (!lg) return;
+  var lg = STATE.activeLogger;
+  if (!lg || !lg.isDirty) return;
   var ni = byId("input-logger-notes"); if (ni) lg.notes = ni.value;
   var hit = Core.findEl(lg.sessionId);
-  if (hit) { hit.element.draftText = Core.summarizeLoggerState(lg); hit.element.draftState = JSON.parse(JSON.stringify(lg)); }
+  if (hit) {
+    hit.element.draftText = Core.summarizeLoggerState(lg);
+    hit.element.draftState = JSON.parse(JSON.stringify(lg));
+  }
   var cfg = root.SchaalConfigAndIDB;
   if (cfg && typeof cfg.saveExerciseDraft === "function") { try { cfg.saveExerciseDraft(lg.sessionId, Object.assign({}, lg)); } catch (_e) {} }
 }
 
-function serializeLoggerNotes(lg) {
+function serializeLoggerBundle(lg) {
   var ni = byId("input-logger-notes");
   var noteVal = ni ? ni.value.trim() : (lg.notes || "");
   lg.notes = noteVal;
-  return Core.serializeStateCore(lg, noteVal);
+  return Core.serializeStateBundle(lg, noteVal);
+}
+
+function serializeLoggerNotes(lg) {
+  return serializeLoggerBundle(lg).actualNotes;
 }
 
 function syncLoggerDom(revealActiveRow) {
@@ -129,7 +141,7 @@ function syncLoggerDom(revealActiveRow) {
 
 function buildInitialState(session, el) {
   var mode = Core.detectLoggerMode(session, el), rx = [el.prescription, el.calibratedTarget].filter(Boolean).join(" | ");
-  var base = { sessionId: el.sessionId, blockTitle: el.blockName || "Workout Block", mode: mode, activeIdx: 0, notes: "", longRx: rx.length > 135, rxExpanded: false };
+  var base = { sessionId: el.sessionId, blockTitle: el.blockName || "Workout Block", mode: mode, activeIdx: 0, notes: "", isDirty: false, longRx: rx.length > 135, rxExpanded: false };
   if (mode === "swim") {
     var sw = Core.parseSwimSpec(el);
     return Object.assign(base, {
@@ -150,18 +162,36 @@ function buildInitialState(session, el) {
 }
 
 function restoreSavedSubItems(targetState, saved) {
-  if (!saved || (saved.v !== 3 && saved.v !== 4) || !Array.isArray(saved.subItems) || saved.subItems.length !== targetState.subItems.length) return false;
-  for (var i = 0; i < targetState.subItems.length; i++) {
-    var src = saved.subItems[i];
-    if (src && Array.isArray(src.sets) && src.sets.length) targetState.subItems[i].sets = src.sets;
-    if (src && src.status) targetState.subItems[i].status = src.status;
-    if (src && src.weightStepLb) targetState.subItems[i].weightStepLb = Number(src.weightStepLb) || targetState.subItems[i].weightStepLb;
-    if (src && src.expandedLog) targetState.subItems[i].expandedLog = true;
-    if (src && src.activeSetIdx != null) targetState.subItems[i].activeSetIdx = Number(src.activeSetIdx) || 0;
+  if (!saved || typeof saved !== "object") return false;
+  if (Array.isArray(saved.subItems) && saved.subItems.length === targetState.subItems.length) {
+    for (var i = 0; i < targetState.subItems.length; i++) {
+      var src = saved.subItems[i];
+      if (src && Array.isArray(src.sets) && src.sets.length) targetState.subItems[i].sets = src.sets;
+      if (src && src.status) targetState.subItems[i].status = src.status;
+      if (src && src.weightStepLb) targetState.subItems[i].weightStepLb = Number(src.weightStepLb) || targetState.subItems[i].weightStepLb;
+      if (src && src.expandedLog) targetState.subItems[i].expandedLog = true;
+      if (src && src.activeSetIdx != null) targetState.subItems[i].activeSetIdx = Number(src.activeSetIdx) || 0;
+    }
+    if (saved.activeExIdx != null) targetState.activeExIdx = Math.min(Number(saved.activeExIdx) || 0, targetState.subItems.length - 1);
+    if (saved.rpe) targetState.rpe = Number(saved.rpe);
+    return true;
   }
-  if (saved.activeExIdx != null) targetState.activeExIdx = Math.min(Number(saved.activeExIdx) || 0, targetState.subItems.length - 1);
-  if (saved.rpe) targetState.rpe = Number(saved.rpe);
-  return true;
+  if (Array.isArray(saved.sets) && saved.sets.length && targetState.subItems.length === 1) {
+    targetState.subItems[0].sets = saved.sets.map(function (s) {
+      return { reps: Number(s.reps || s.amount) || targetState.subItems[0].repsDefault, weightLb: Number(s.weightLb || 0) };
+    });
+    targetState.subItems[0].activeSetIdx = targetState.subItems[0].sets.length - 1;
+    if (saved.rpe) targetState.rpe = Number(saved.rpe);
+    return true;
+  }
+  return false;
+}
+
+function extractSavedElementStateJson(el) {
+  var colK = el.pwaStateJson || (el.raw && (el.raw.pwaStateJson || el.raw.pwa_state_json)) || "";
+  if (colK && String(colK).trim()) return String(colK).trim();
+  var m = String(el.actualNotes || "").match(/\[pwa:(\{[\s\S]*\})\]\s*$/);
+  return m ? m[1] : "";
 }
 
 function openLogger(sid) {
@@ -172,23 +202,30 @@ function openLogger(sid) {
   setTxt("drawer-exercise-title", el.blockName);
   setTxt("drawer-target-summary", rx);
   var st = buildInitialState(hit.session, el);
-  var m = String(el.actualNotes || "").match(/\[pwa:(\{[\s\S]*\})\]\s*$/);
-  if (m) {
+  var rawStateJson = extractSavedElementStateJson(el);
+  if (rawStateJson) {
     try {
-      var emb = JSON.parse(m[1]);
-      if (emb) {
-        if (st.mode === "swim" && emb.mode === "swim" && Array.isArray(emb.reps) && emb.reps.length) {
+      var emb = JSON.parse(rawStateJson);
+      if (emb && typeof emb === "object") {
+        if (st.mode === "swim" && Array.isArray(emb.reps) && emb.reps.length) {
           st.reps = Core.normalizeSwimReps(emb.reps, emb.hr, emb.countUnit);
           st.activeIdx = st.reps.length - 1;
           if (emb.rpe) st.rpe = Number(emb.rpe);
-        } else if (st.mode === "aerobic" && emb.mode === "aerobic") {
-          st.durationMin = emb.durationMin || st.durationMin; st.watts = emb.watts || 0; st.hr = emb.hr || st.hr;
+        } else if (st.mode === "aerobic" && (emb.mode === "aerobic" || emb.durationMin != null || emb.hr != null)) {
+          if (emb.durationMin != null) st.durationMin = Number(emb.durationMin) || st.durationMin;
+          if (emb.watts != null) st.watts = Number(emb.watts) || 0;
+          if (emb.hr != null) st.hr = Number(emb.hr) || 0;
           if (emb.rpe) st.rpe = Number(emb.rpe);
-        } else if (st.mode === "multi_ex") restoreSavedSubItems(st, emb);
-        st.notes = emb.userNote || "";
+        } else if (st.mode === "multi_ex") {
+          restoreSavedSubItems(st, emb);
+        }
+        st.notes = emb.userNote != null ? String(emb.userNote) : "";
       }
     } catch (_e) {}
-  } else if (el.actualNotes) st.notes = String(el.actualNotes).replace(/\s*\[pwa:\{[\s\S]*\}\]\s*$/, "").trim();
+  } else if (el.actualNotes) {
+    var mNote = String(el.actualNotes).match(/(?:^|\|\s*|\.\s*)Note:\s*([\s\S]+)$/i);
+    if (mNote) st.notes = mNote[1].trim();
+  }
 
   var ni = byId("input-logger-notes");
   if (ni) ni.placeholder = st.mode === "swim" ? "Pool feel, breakout cues, pacing, or turn notes..." : "Optional row notes, feel, or adjustments...";
@@ -199,7 +236,12 @@ function openLogger(sid) {
   if (cfg && typeof cfg.getExerciseDraft === "function") {
     Promise.resolve(cfg.getExerciseDraft(el.sessionId)).then(function (r) {
       var d = r && (r.draft || r);
-      if (d && STATE.activeLogger && STATE.activeLogger.sessionId === el.sessionId) {
+      if (!d) return;
+      if (d.isDirty !== true) {
+        if (typeof cfg.deleteExerciseDraft === "function") { try { cfg.deleteExerciseDraft(el.sessionId); } catch (_e2) {} }
+        return;
+      }
+      if (STATE.activeLogger && STATE.activeLogger.sessionId === el.sessionId) {
         var ok = false;
         if (st.mode === "swim" && d.mode === "swim" && Array.isArray(d.reps) && d.reps.length) {
           st.reps = Core.normalizeSwimReps(d.reps, d.hr, d.countUnit);
@@ -210,6 +252,7 @@ function openLogger(sid) {
           st.durationMin = d.durationMin || st.durationMin; st.watts = d.watts || 0; st.hr = d.hr || 0; ok = true;
         } else if (st.mode === "multi_ex") ok = restoreSavedSubItems(st, d);
         if (ok) {
+          st.isDirty = true;
           if (d.rpe) st.rpe = Number(d.rpe);
           if (d.notes != null) st.notes = d.notes;
           syncLoggerDom(true);
@@ -219,10 +262,16 @@ function openLogger(sid) {
   }
 }
 
-function closeLogger() { saveDraft(); STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop"); if (STATE.activeSessionKey) Core.renderSessionDetail(); }
+function closeLogger() {
+  if (STATE.activeLogger && STATE.activeLogger.isDirty) saveDraft();
+  STATE.activeLogger = null;
+  hidePair("set-logger-drawer", "set-logger-backdrop");
+  if (STATE.activeSessionKey) Core.renderSessionDetail();
+}
 
 function cloneNextSet() {
   var lg = STATE.activeLogger; if (!lg) return;
+  markDirty();
   if (lg.mode === "swim") {
     var pr = lg.reps[lg.reps.length - 1];
     lg.reps.push({ splitTenths: pr.splitTenths, strokes: pr.strokes, hr: pr.hr, udk: pr.udk });
@@ -244,10 +293,18 @@ function handleLoggerAction(la, btn, ev) {
   if (la === "complete-as-rx") {
     var ni = byId("input-logger-notes"), nv = ni ? ni.value.trim() : "", sid = lg.sessionId;
     STATE.activeLogger = null; hidePair("set-logger-drawer", "set-logger-backdrop");
-    Core.applyStatus(sid, "complete", Core.sanitizeNote("Completed as prescribed" + (lg.rpe ? " | RPE " + lg.rpe : "") + (nv ? " | " + nv : "")), true);
+    Core.applyStatus(sid, "complete", Core.sanitizeNote("Completed as prescribed" + (lg.rpe ? " | RPE " + lg.rpe : "") + (nv ? " | Note: " + nv : "")), true, "");
     return;
   }
-  if (la === "select-ex") { lg.activeExIdx = Number(btn.getAttribute("data-ex-idx")) || 0; saveDraft(); syncLoggerDom(false); return; }
+  if (la === "select-ex") { lg.activeExIdx = Number(btn.getAttribute("data-ex-idx")) || 0; syncLoggerDom(false); return; }
+  if (la === "select-set") {
+    var sIdx = Number(btn.getAttribute("data-idx")) || 0;
+    if (lg.mode === "swim") lg.activeIdx = sIdx;
+    else { var sx = getAct(lg); if (sx) sx.activeSetIdx = sIdx; }
+    syncLoggerDom(false); return;
+  }
+
+  markDirty();
   if (la === "toggle-prep") {
     var pIt = lg.subItems && lg.subItems[Number(btn.getAttribute("data-ex-idx")) || 0];
     if (pIt) { pIt.status = pIt.status === "skipped" ? "complete" : "skipped"; saveDraft(); syncLoggerDom(false); }
@@ -282,12 +339,6 @@ function handleLoggerAction(la, btn, ev) {
     var br = lg.reps[lg.activeIdx] || lg.reps[0];
     while (lg.reps.length < lg.plannedReps) lg.reps.push({ splitTenths: br.splitTenths, strokes: br.strokes, hr: br.hr, udk: br.udk });
     lg.activeIdx = lg.reps.length - 1; saveDraft(); syncLoggerDom(true); return;
-  }
-  if (la === "select-set") {
-    var sIdx = Number(btn.getAttribute("data-idx")) || 0;
-    if (lg.mode === "swim") lg.activeIdx = sIdx;
-    else { var sx = getAct(lg); if (sx) sx.activeSetIdx = sIdx; }
-    syncLoggerDom(false); return;
   }
   if (la === "remove-set") {
     if (ev) ev.stopPropagation();
@@ -335,30 +386,35 @@ function handleLoggerInputChange(target) {
     var cur = lg.reps[lg.activeIdx]; if (!cur) return;
     if (target.id === "swp-direct-split") {
       var t = parseTimeTenths(target.value);
-      if (t >= 10) { cur.splitTenths = t; saveDraft(); syncLoggerDom(false); }
+      if (t >= 10 && t !== cur.splitTenths) { markDirty(); cur.splitTenths = t; saveDraft(); syncLoggerDom(false); }
     } else if (target.id === "swp-direct-strokes") {
-      cur.strokes = Core.cleanStrokeStr(target.value); saveDraft(); syncLoggerDom(false);
+      var ns = Core.cleanStrokeStr(target.value);
+      if (ns !== cur.strokes) { markDirty(); cur.strokes = ns; saveDraft(); syncLoggerDom(false); }
     } else if (target.id === "swp-direct-hr") {
-      var hv = parseInt(target.value, 10);
-      cur.hr = (!isNaN(hv) && hv > 0) ? Math.min(220, hv) : 0; saveDraft(); syncLoggerDom(false);
+      var hv = parseInt(target.value, 10), nh = (!isNaN(hv) && hv > 0) ? Math.min(220, hv) : 0;
+      if (nh !== cur.hr) { markDirty(); cur.hr = nh; saveDraft(); syncLoggerDom(false); }
     } else if (target.id === "swp-direct-udk") {
-      var uv = parseInt(target.value, 10);
-      cur.udk = (!isNaN(uv) && uv > 0) ? Math.min(35, uv) : 0; saveDraft(); syncLoggerDom(false);
+      var uv = parseInt(target.value, 10), nu = (!isNaN(uv) && uv > 0) ? Math.min(35, uv) : 0;
+      if (nu !== cur.udk) { markDirty(); cur.udk = nu; saveDraft(); syncLoggerDom(false); }
     }
     return;
   }
   if (target.id === "swp-direct-load") {
     var lx = Core.getActiveSubItem(lg), w = parseFloat(target.value);
-    if (lx && !isNaN(w) && w >= 0) { lx.sets[lx.activeSetIdx].weightLb = Math.round(w * 100) / 100; saveDraft(); syncLoggerDom(false); }
+    if (lx && !isNaN(w) && w >= 0) {
+      var nw = Math.round(w * 100) / 100;
+      if (nw !== lx.sets[lx.activeSetIdx].weightLb) { markDirty(); lx.sets[lx.activeSetIdx].weightLb = nw; saveDraft(); syncLoggerDom(false); }
+    }
   } else if (target.id === "swp-direct-watts" && lg.mode === "aerobic") {
-    var wt = parseInt(target.value, 10);
-    lg.watts = (!isNaN(wt) && wt > 0) ? wt : 0; saveDraft(); syncLoggerDom(false);
+    var wt = parseInt(target.value, 10), nwt = (!isNaN(wt) && wt > 0) ? wt : 0;
+    if (nwt !== lg.watts) { markDirty(); lg.watts = nwt; saveDraft(); syncLoggerDom(false); }
   }
 }
 
 Object.assign(Core, {
-  saveDraft: saveDraft, serializeLoggerNotes: serializeLoggerNotes, syncLoggerDom: syncLoggerDom,
-  openLogger: openLogger, closeLogger: closeLogger, cloneNextSet: cloneNextSet,
-  handleLoggerAction: handleLoggerAction, handleLoggerInputChange: handleLoggerInputChange
+  markDirty: markDirty, saveDraft: saveDraft,
+  serializeLoggerBundle: serializeLoggerBundle, serializeLoggerNotes: serializeLoggerNotes,
+  syncLoggerDom: syncLoggerDom, openLogger: openLogger, closeLogger: closeLogger,
+  cloneNextSet: cloneNextSet, handleLoggerAction: handleLoggerAction, handleLoggerInputChange: handleLoggerInputChange
 });
 })(typeof window !== "undefined" ? window : globalThis);
